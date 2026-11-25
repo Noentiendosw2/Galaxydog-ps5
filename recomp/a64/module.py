@@ -16,17 +16,21 @@ PROJECT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(PROJECT, "tools"))
 
 # Bases d'adresse par défaut (espace 39 bits façon Horizon, libre dans un processus Windows).
+# (port PS5) Toutes relatives à GUEST_BASE, le début de la zone invitée : 64 Go (0x1000000000) au lieu de
+# 0x7000000000, hors de la mémoire GPU de RADV sur PS5 ([256, 512) Go). Doit rester égale à RECOMP_AS_BASE de
+# recomp/runtime/os/hos.h, et une base changée oblige à régénérer tout le code.
+GUEST_BASE = 0x0000001000000000
 DEFAULT_BASES = {
-    "rtld":    0x0000007100000000,
-    "main":    0x0000007104000000,
-    "subsdk0": 0x0000007120000000,
-    "subsdk1": 0x0000007122000000,
-    "subsdk2": 0x0000007126000000,
-    "subsdk3": 0x0000007130000000,
-    "sdk":     0x0000007140000000,
+    "rtld":    GUEST_BASE + 0x100000000,
+    "main":    GUEST_BASE + 0x104000000,
+    "subsdk0": GUEST_BASE + 0x120000000,
+    "subsdk1": GUEST_BASE + 0x122000000,
+    "subsdk2": GUEST_BASE + 0x126000000,
+    "subsdk3": GUEST_BASE + 0x130000000,
+    "sdk":     GUEST_BASE + 0x140000000,
 }
 # Zone réservée aux « thunks » d'imports (adresses fictives, jamais exécutées comme code ARM).
-IMPORT_THUNK_BASE = 0x0000007F00000000
+IMPORT_THUNK_BASE = GUEST_BASE + 0xF00000000
 IMPORT_THUNK_STRIDE = 0x10
 
 DT = dict(NULL=0, NEEDED=1, PLTRELSZ=2, PLTGOT=3, HASH=4, STRTAB=5, SYMTAB=6, RELA=7, RELASZ=8,
@@ -66,7 +70,7 @@ class Module:
         # image projetée en lecture seule (from_work) : partagée entre les processus de fullbuild.py et hors de leur
         # mémoire privée (252 Mo pour main) ; sinon copie modifiable, comme avant
         self.img = image if isinstance(image, mmap.mmap) else bytearray(image)
-        self.base = DEFAULT_BASES.get(name, 0x0000007150000000) if base is None else base
+        self.base = DEFAULT_BASES.get(name, GUEST_BASE + 0x150000000) if base is None else base
         self.size = len(self.img)
         mod0 = struct.unpack_from("<I", self.img, 4)[0]
         if self.img[mod0:mod0 + 4] != b"MOD0":

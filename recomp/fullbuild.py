@@ -111,14 +111,19 @@ def lots_figes(name):
     recompilateur ne fait recompiler que les lots dont le texte change vraiment. lots.txt reprend le découpage des
     versions 1.0.0 à 1.0.2 (« fullbuild.py … --figer-lots » l'écrit) ; il vaut pour cette version du jeu, comme
     hooks.txt.
+
+    (port PS5) lots.txt garde les adresses de l'amont, dans la zone invitée d'origine (0x7000000000) : elles sont
+    ramenées à GUEST_BASE (a64/module.py) à la lecture, pour que le découpage reste le même quelle que soit la base.
     """
+    from a64.module import GUEST_BASE
+    base_amont = 0x7000000000
     out = []
     try:
         with open(LOTS, encoding="utf-8") as fp:
             for ligne in fp:
                 t = ligne.split("#")[0].split()
                 if len(t) == 2 and t[0] == name:
-                    out.append(int(t[1], 16))
+                    out.append(int(t[1], 16) - base_amont + GUEST_BASE)
     except OSError:
         return []
     return sorted(out)
@@ -138,7 +143,8 @@ def figer_lots(name, chunks):
                   "# lots_figes). Écrit par « python fullbuild.py sdk subsdk0 subsdk1 subsdk2 subsdk3 main --figer-lots » ;",
                   "# ne pas le refaire après une publication : déplacer un début fait recompiler les lots voisins chez",
                   "# tous les joueurs."]
-    lignes += [f"{name} {c[0]:x}" for c in chunks]
+    from a64.module import GUEST_BASE   # (port PS5) écrites dans la zone d'origine, comme lots_figes les relit
+    lignes += [f"{name} {c[0] - GUEST_BASE + 0x7000000000:x}" for c in chunks]
     with open(LOTS, "w", encoding="utf-8", newline="\n") as fp:
         fp.write("\n".join(lignes) + "\n")
 

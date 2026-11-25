@@ -724,7 +724,7 @@ void dlss_trace(CPUState* ctx, const char* nom, uint32_t n) {
          (unsigned long long)pile[4], (unsigned long long)pile[5], (unsigned long long)pile[6],
          (unsigned long long)pile[7]);
     auto vider = [](const char* nom, uint64_t p, int taille) {
-        if (p < 0x7000000000ull || p >= 0x8000000000ull || !mem_valid(p, taille)) return;
+        if (p < AS_BASE || p >= AS_END || !mem_valid(p, taille)) return;
         for (int l = 0; l < taille; l += 32) {
             char b[32 * 3 + 1];
             for (int j = 0; j < 32; j++) snprintf(b + 3 * j, 4, "%02x ", ((const uint8_t*)p)[l + j]);
@@ -734,13 +734,13 @@ void dlss_trace(CPUState* ctx, const char* nom, uint32_t n) {
     char etiquette[16];
     for (int k = 0; k < 8; k++) {
         Tex t;
-        if (A(k) >= 0x7000000000ull && A(k) < 0x8000000000ull && g_tex.find(A(k), &t))
+        if (A(k) >= AS_BASE && A(k) < AS_END && g_tex.find(A(k), &t))
             HLOG("nvn", "  x%d = texture %dx%dx%d, format %u, target %u, levels %u, @%llx", k, t.b.w, t.b.h, t.b.d,
                  t.b.format, t.b.target, t.b.levels, (unsigned long long)t.addr);
     }
     for (int k = 0; k < 8; k++) {
         Tex t;
-        if (pile[k] >= 0x7000000000ull && pile[k] < 0x8000000000ull && g_tex.find(pile[k], &t))
+        if (pile[k] >= AS_BASE && pile[k] < AS_END && g_tex.find(pile[k], &t))
             HLOG("nvn", "  [sp+%x] = texture %dx%dx%d, format %u, target %u, levels %u, @%llx", k * 8, t.b.w, t.b.h,
                  t.b.d, t.b.format, t.b.target, t.b.levels, (unsigned long long)t.addr);
     }

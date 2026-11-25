@@ -68,16 +68,26 @@ constexpr uint32_t InvalidState = MakeResult(1, 125);
 // ------------------------------------------------------------------------------ mémoire
 // Disposition de l'espace d'adressage invité (identité invité == hôte). Tout est réservé au
 // démarrage du processus, puis engagé à la demande.
-constexpr uint64_t AS_BASE = 0x7000000000ull, AS_END = 0x8000000000ull;
-constexpr uint64_t CODE_BASE = 0x7100000000ull, CODE_END = 0x7180000000ull;
-constexpr uint64_t HEAP_BASE = 0x7200000000ull, HEAP_SIZE = 0x400000000ull;    // 16 Go
-constexpr uint64_t ALIAS_BASE = 0x7800000000ull, ALIAS_SIZE = 0x400000000ull;  // 16 Go
-constexpr uint64_t EXTRA_BASE = 0x7C00000000ull, EXTRA_SIZE = 0x200000000ull;  // GetInfo 29/30
-constexpr uint64_t STACK_BASE = 0x7E00000000ull, STACK_SIZE = 0x80000000ull;   // 2 Go
-constexpr uint64_t KMISC_BASE = 0x7F00000000ull, KMISC_SIZE = 0x7F000000ull;   // TLR, partagée…
-constexpr uint64_t NATIVE_BASE = 0x7F7F000000ull;  // adresses fictives des fonctions natives
-constexpr uint64_t USER_EXC_CTX = 0x7F70000000ull;  // GetInfo 20 (dans KMISC, hors des TLR)
-constexpr uint64_t RTLD_DATA = 0x7F71000000ull;     // variables que rtld partage avec nn::ro
+//
+// (port PS5) La zone commence à RECOMP_AS_BASE, et tout le reste en découle : 64 Go à partir de 64 Go
+// (0x1000000000), au lieu de 0x7000000000 en amont. Sur la PS5, RADV garde [256, 512) Go pour la mémoire de la
+// GPU et rien n'est accordé au-delà de 1 To : la zone d'origine, [448, 512) Go, y tombait (comme Longshot sur PS5,
+// host/ps5/win32_ps5.h). Le jeu tolère n'importe quelle base (ASLR de Horizon). Doit rester égale à GUEST_BASE de
+// recomp/a64/module.py : le code généré contient les adresses absolues de ses modules.
+#ifndef RECOMP_AS_BASE
+#define RECOMP_AS_BASE 0x1000000000ull
+#endif
+constexpr uint64_t AS_BASE = RECOMP_AS_BASE, AS_END = AS_BASE + 0x1000000000ull;     // 64 Go
+constexpr uint64_t CODE_BASE = AS_BASE + 0x100000000ull, CODE_END = AS_BASE + 0x180000000ull;
+constexpr uint64_t HEAP_BASE = AS_BASE + 0x200000000ull, HEAP_SIZE = 0x400000000ull;    // 16 Go
+constexpr uint64_t ALIAS_BASE = AS_BASE + 0x800000000ull, ALIAS_SIZE = 0x400000000ull;  // 16 Go
+constexpr uint64_t EXTRA_BASE = AS_BASE + 0xC00000000ull, EXTRA_SIZE = 0x200000000ull;  // GetInfo 29/30
+constexpr uint64_t STACK_BASE = AS_BASE + 0xE00000000ull, STACK_SIZE = 0x80000000ull;   // 2 Go
+constexpr uint64_t KMISC_BASE = AS_BASE + 0xF00000000ull, KMISC_SIZE = 0x7F000000ull;   // TLR, partagée…
+constexpr uint64_t NATIVE_BASE = AS_BASE + 0xF7F000000ull;  // adresses fictives des fonctions natives
+constexpr uint64_t USER_EXC_CTX = AS_BASE + 0xF70000000ull;  // GetInfo 20 (dans KMISC, hors des TLR)
+constexpr uint64_t RTLD_DATA = AS_BASE + 0xF71000000ull;     // variables que rtld partage avec nn::ro
+static_assert(AS_BASE % 0x1000000000ull == 0, "la zone invitée est alignée sur 64 Go");
 
 enum : uint32_t {  // svc::MemoryState
     MS_FREE = 0x00, MS_IO = 0x01, MS_STATIC = 0x02, MS_CODE = 0x03, MS_CODEDATA = 0x04,

@@ -519,7 +519,7 @@ std::map<uint64_t, uint64_t> g_vides;   // début → fin des plages rendues (pa
 std::atomic<bool> g_vides_present{false};
 std::atomic<uint64_t> g_vides_octets{0}, g_vides_cumul{0}, g_vides_reengage{0};
 // tour de balayage du dernier engagement de chaque bloc de 2 Mo de la zone du jeu
-constexpr uint64_t AGE_BASE = 0x7000000000ull, AGE_FIN = 0x8000000000ull;
+constexpr uint64_t AGE_BASE = AS_BASE, AGE_FIN = AS_END;
 std::atomic<uint32_t> g_age[(AGE_FIN - AGE_BASE) >> 21];
 std::atomic<uint32_t> g_tour{1};
 
