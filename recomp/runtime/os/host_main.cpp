@@ -232,9 +232,14 @@ std::atomic<int> g_crashing{0};
 // code d'erreur de la faute de page (bit 1 : écriture).
 void sig_crash(int sig, siginfo_t* si, void* ucv) {
     const ucontext_t* uc = (const ucontext_t*)ucv;
+#ifdef __PROSPERO__   // (PS5 : registres de la faute aux noms de FreeBSD)
+    const uint64_t rip = (uint64_t)uc->uc_mcontext.mc_rip;
+    const bool ecriture = (uc->uc_mcontext.mc_err & 2) != 0;
+#else
     const uint64_t rip = (uint64_t)uc->uc_mcontext.gregs[REG_RIP];
-    const uint64_t a = (uint64_t)si->si_addr;
     const bool ecriture = (uc->uc_mcontext.gregs[REG_ERR] & 2) != 0;
+#endif
+    const uint64_t a = (uint64_t)si->si_addr;
     if (sig == SIGSEGV && mem_fault(a, ecriture)) return;   // (rien à engager sous Linux : toujours 0)
     if (g_crashing++) {
         for (;;) pause();

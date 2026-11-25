@@ -11,6 +11,7 @@
 #error "plat_ps5.h : construction PS5 seulement"
 #endif
 
+#include <errno.h>
 #include <pthread.h>
 #include <pthread_np.h>   // pthread_getthreadid_np
 #include <sys/mman.h>
@@ -25,11 +26,27 @@
 #define MAP_FIXED_NOREPLACE (MAP_FIXED | MAP_EXCL)
 #endif
 
+// dlopen et dlsym : rien à charger sur la console (pas de bibliothèque partagée à nous). Ils répondent depuis une table
+// (os/ps5/sdl_ps5.cpp) : « libvulkan.so.1 » est RADV, lié dans l'exécutable, et les fonctions de manette de SDL que
+// input.cpp cherche par leur nom sont celles de la mini-SDL. Les macros précèdent <dlfcn.h>, qui déclare alors ces noms.
+#define dlopen sfx_ps5_dlopen
+#define dlsym sfx_ps5_dlsym
+#define dlclose sfx_ps5_dlclose
+#define dlerror sfx_ps5_dlerror
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 // gettid de Linux : l'identifiant du fil, que FreeBSD donne par pthread_getthreadid_np (comme Longshot, hos_ps5_tid).
 static inline int gettid(void) { return pthread_getthreadid_np(); }
+
+// pthread_tryjoin_np de Linux (kernel.cpp : le fil principal du jeu est-il fini ?) : la console n'a que
+// pthread_timedjoin_np, à échéance absolue ; une échéance déjà passée (l'origine des temps) n'attend pas.
+static inline int pthread_tryjoin_np(pthread_t fil, void** retour) {
+    const struct timespec passe = {0, 0};
+    const int r = pthread_timedjoin_np(fil, retour, &passe);
+    return r == ETIMEDOUT ? EBUSY : r;
+}
 #ifdef __cplusplus
 }
 #endif
