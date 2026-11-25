@@ -12,6 +12,9 @@
 #else
 #include "plat_linux.h"
 #include <shared_mutex>
+#ifdef __PROSPERO__
+#include "ps5/memoire_ps5.h"
+#endif
 #endif
 
 #include <algorithm>
@@ -1534,6 +1537,11 @@ void engage_retirer(uint64_t a, uint64_t b) {   // verrou exclusif tenu
 }  // namespace
 
 void mem_init() {
+#ifdef __PROSPERO__   // (PS5 : réservée sans mémoire derrière, adossée en mémoire directe : os/ps5/memoire_ps5.cpp)
+    if (!ps5mem::reserver(AS_BASE, AS_END))
+        panic("cannot reserve the guest address space [0x%llx, 0x%llx)", (unsigned long long)AS_BASE,
+              (unsigned long long)AS_END);
+#else
     void* p = mmap((void*)AS_BASE, AS_END - AS_BASE, PROT_NONE,
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
     if (p != (void*)AS_BASE) {
@@ -1542,10 +1550,29 @@ void mem_init() {
         panic("cannot reserve the guest address space [0x%llx, 0x%llx) (error %d: %s)", (unsigned long long)AS_BASE,
               (unsigned long long)AS_END, err, strerror(err));
     }
+#endif
     g_regs.clear();
     g_regs[AS_BASE] = Reg{AS_END, MS_FREE, MP_NONE, 0};
 }
 
+#ifdef __PROSPERO__
+// PS5 : la console n'adosse rien d'elle-même. Un engagement l'est tout de suite, un engagement « à la demande »
+// (mem_commit_lazy) à son premier accès, par la faute qu'il cause (mem_fault).
+static bool engager_ps5(uint64_t addr, uint64_t size, bool a_la_demande) {
+    if (!size) return true;
+    const uint64_t a = addr & ~0xfffull, b = (addr + size + 0xfff) & ~0xfffull;
+    if (!ps5mem::engager(a, b, a_la_demande)) {
+        HLOG("mem", "commit failed 0x%llx+0x%llx (no direct memory)", (unsigned long long)addr, (unsigned long long)size);
+        return false;
+    }
+    std::unique_lock<std::shared_mutex> lk(g_engage_lk);
+    engage_ajouter(a, b);
+    return true;
+}
+bool mem_commit(uint64_t addr, uint64_t size) { return engager_ps5(addr, size, false); }
+bool mem_commit_lazy(uint64_t addr, uint64_t size) { return engager_ps5(addr, size, true); }
+int mem_fault(uint64_t addr, bool) { return ps5mem::faute(addr) ? 1 : 0; }
+#else
 bool mem_commit(uint64_t addr, uint64_t size) {
     if (!size) return true;
     const uint64_t a = addr & ~0xfffull, b = (addr + size + 0xfff) & ~0xfffull;
@@ -1560,6 +1587,7 @@ bool mem_commit(uint64_t addr, uint64_t size) {
 
 bool mem_commit_lazy(uint64_t addr, uint64_t size) { return mem_commit(addr, size); }
 int mem_fault(uint64_t, bool) { return 0; }
+#endif
 void mem_release_init() {}
 bool mem_release_actif() { return false; }
 uint64_t mem_release(uint64_t, uint64_t, uint64_t* id) {
@@ -1571,7 +1599,11 @@ bool mem_released_intact(uint64_t, uint64_t, uint64_t) { return false; }
 void mem_release_vivant(uint64_t, uint64_t, uint64_t, bool) {}
 void mem_restore(uint64_t, uint64_t) {}
 void mem_release_stats(RelStats* s) { memset(s, 0, sizeof *s); }
+#ifdef __PROSPERO__   // (PS5 : ce que le noyau ou le GPU vont écrire doit être adossé d'avance, comme sous Windows)
+bool mem_ensure(uint64_t addr, uint64_t size) { return ps5mem::assurer(addr, size); }
+#else
 bool mem_ensure(uint64_t, uint64_t) { return true; }
+#endif
 void mem_marge_init() {}
 int mem_pression() { return 0; }
 void mem_veille_init() {}
@@ -1628,13 +1660,21 @@ void mem_decommit(uint64_t addr, uint64_t size) {
         auto rendre = [](uint64_t s, uint64_t e) {
             // nouvelle projection anonyme sans accès à la même place : la RAM des pages est rendue, elles se reliront
             // à zéro
+#ifdef __PROSPERO__   // (PS5 : la mémoire directe des unités entières retourne au réservoir)
+            if (s < e) ps5mem::rendre(s, e);
+#else
             if (s < e) mmap((void*)s, e - s, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+#endif
         };
         for (auto& [s, e] : pins) {
             if (e <= c) continue;
             rendre(c, s);
             const uint64_t d = std::max(s, c);
+#ifdef __PROSPERO__   // (PS5 : pages importées par le GPU, gardées et relues à zéro)
+            ps5mem::effacer(d, e);
+#else
             madvise((void*)d, e - d, MADV_DONTNEED);
+#endif
             c = e;
         }
         rendre(c, b);

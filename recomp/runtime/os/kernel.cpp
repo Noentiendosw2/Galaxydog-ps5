@@ -16,6 +16,9 @@
 #include "plat_linux.h"
 #include <linux/futex.h>
 #include <sys/syscall.h>
+#ifdef __PROSPERO__
+#include "ps5/memoire_ps5.h"
+#endif
 #endif
 
 #include <algorithm>
@@ -114,6 +117,11 @@ double memoire_validable_libre_go() {
     MEMORYSTATUSEX m{};
     m.dwLength = sizeof m;
     return GlobalMemoryStatusEx(&m) ? m.ullAvailPageFile / 1073741824.0 : 0.0;   // Go binaires, comme la RAM
+#elif defined(__PROSPERO__)
+    // PS5 : pas de /proc ; la mémoire directe encore libre (le plus grand morceau)
+    uint64_t libre = 0;
+    ps5mem::stats(nullptr, nullptr, &libre);
+    return libre / 1073741824.0;
 #else
     // Linux : mémoire disponible + fichier d'échange libre (/proc/meminfo, en Ko)
     FILE* f = fopen("/proc/meminfo", "r");
@@ -449,6 +457,9 @@ void start_host_thread(KThread* t) {
     pthread_attr_init(&at);
     pthread_attr_setstack(&at, pile, HOST_STACK);
     const int e = pthread_create(&t->host, &at, [](void* p) -> void* {
+#ifdef __PROSPERO__
+        ps5mem::fil_debut();   // (PS5 : pile de secours, pour la faute qui fait grandir cette pile)
+#endif
         jmp_buf sortie;   // svc ExitThread revient ici (plat_fin_fil), sans dérouler la pile
         t_plat_sortie = &sortie;
         if (!setjmp(sortie)) thread_proc(p);

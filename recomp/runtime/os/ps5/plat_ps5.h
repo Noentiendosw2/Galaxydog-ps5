@@ -34,6 +34,35 @@
 #define dlclose sfx_ps5_dlclose
 #define dlerror sfx_ps5_dlerror
 
+// mmap, mprotect, munmap : les piles (MAP_STACK : fils de kernel.cpp, fibres de plat_linux.h) vont en mémoire directe,
+// adossées à mesure qu'elles servent (os/ps5/memoire_ps5.cpp) ; le reste va à la console tel quel.
+#ifdef __cplusplus
+extern "C" {
+#endif
+void* sfx_ps5_mmap(void* adresse, size_t n, int prot, int flags, int fd, off_t off);
+int sfx_ps5_mprotect(void* adresse, size_t n, int prot);
+int sfx_ps5_munmap(void* adresse, size_t n);
+#ifdef __cplusplus
+}
+#endif
+#define mmap sfx_ps5_mmap
+#define mprotect sfx_ps5_mprotect
+#define munmap sfx_ps5_munmap
+
+// readlink("/proc/self/exe") et _exit (os/ps5/demarrage_ps5.cpp) : la console n'a pas /proc, et un titre se ferme par le
+// shell (sceSystemServiceLoadExec("exit")), pas par _exit, que la console signale comme un plantage.
+#include <unistd.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+ssize_t sfx_ps5_readlink(const char* chemin, char* buf, size_t taille);
+__attribute__((noreturn)) void sfx_ps5_exit(int code);
+#ifdef __cplusplus
+}
+#endif
+#define readlink sfx_ps5_readlink
+#define _exit sfx_ps5_exit
+
 #ifdef __cplusplus
 extern "C" {
 #endif
