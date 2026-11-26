@@ -238,6 +238,10 @@ ProgramInfo read_stages(uint64_t count, uint64_t stages) {
 // d'un effet signalé (ex. vfx_charged_shot_…), les shaders extraits de la romfs n'ayant pas de nom.
 static void record_program(const ProgramInfo& p) {
     if (p.label.empty() || p.stages.empty()) return;
+#ifdef __PROSPERO__   // (PS5 : une petite écriture par programme nouveau, lente sur la console ; RECOMP_PROGRAM_LIST=1 la garde)
+    static const bool liste = getenv("RECOMP_PROGRAM_LIST") != nullptr;
+    if (!liste) return;
+#endif
     std::string line = p.label + "\t";
     for (auto& st : p.stages) line += std::to_string(st.stage) + ":" + st.hash + " ";
     static std::mutex lk;

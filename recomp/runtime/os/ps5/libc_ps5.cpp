@@ -9,6 +9,7 @@
 #include <csignal>
 #include <ctime>
 #include <sys/types.h>
+#include <unistd.h>
 
 extern "C" {
 
@@ -46,6 +47,18 @@ int fnmatch(const char* pattern, const char* s, int flags) {
 }
 
 int posix_fadvise(int, off_t, off_t, int) { return 0; }
+
+// pathconf : les limites d'un chemin (libc++ s'en sert, std::filesystem) ; aucun module chargé par un titre ne l'exporte
+// (l'import serait nul : le lien le refuse, armar_titulo_ps5.sh). Celles d'un système de fichiers FreeBSD ordinaire.
+long pathconf(const char*, int nom) {
+    switch (nom) {
+    case _PC_NAME_MAX: return 255;
+    case _PC_PATH_MAX: return 1024;
+    case _PC_LINK_MAX: return 32767;
+    case _PC_PIPE_BUF: return 512;
+    default: errno = EINVAL; return -1;
+    }
+}
 
 char* strsignal(int sig) {
     switch (sig) {

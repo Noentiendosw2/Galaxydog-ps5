@@ -120,6 +120,11 @@ __attribute__((constructor(102))) void demarrer() {
     // le cache de shaders du pilote dans le dossier de données : il survit au remplacement du dossier du titre
     setenv("MESA_SHADER_CACHE_DIR", "/data/starfox/radv-shader-cache", 0);
     setenv("MESA_SHADER_CACHE_MAX_SIZE", "2G", 0);
+    // pas de vidage des étages de shaders inconnus (outil de traduction hors ligne du PC ; écritures lentes ici)
+    setenv("RECOMP_NO_SHADER_DUMP", "1", 0);
+    // dossier courant : celui de l'exécutable, comme le lanceur du PC le donne (chemins relatifs des outils de
+    // diagnostic : shaders/, drawdump/)
+    if (chdir("/app0/recomp/build/full")) say("chdir /app0/recomp/build/full : %d", errno);
     if (!getenv("RECOMP_NUP")) {
         const std::string nup = chercher_nup();
         if (!nup.empty()) setenv("RECOMP_NUP", nup.c_str(), 1);
