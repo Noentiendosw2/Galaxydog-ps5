@@ -28,6 +28,7 @@ extern std::atomic<const char*> g_gpu_phase;   // ce que fait le fil du GPU (vk_
 namespace nvn {
 extern std::atomic<uint64_t> g_exec_ns;
 void perf_report_ops();
+std::string ops_resume(double images, bool garder);   // nvn_exec.cpp (PS5 : mesure par seconde)
 namespace {
 
 struct SyncState {
@@ -102,6 +103,67 @@ void signal_done(uint64_t sync, bool force) {
     g_sync_cv.notify_all();
 }
 
+#ifdef __PROSPERO__
+// PS5 : mesure légère, une ligne par seconde (SFX_PS5_MESURE=0 l'éteint). Le compteur du processeur (horloge_ps5.cpp,
+// ~10 ns) au lieu de steady_clock (appel système, 935 ns) : RECOMP_PERF ralentirait le jeu plusieurs fois. Dit qui
+// freine quand les images manquent : le fil du GPU (traduction des commandes, attente de la carte) ou le jeu.
+extern "C" int64_t sfx_ps5_ns();
+extern "C" unsigned radv_ps5_waits_stats(uint64_t* out, unsigned slots);   // RADV (Grapnel) : dessins, attentes, calculs
+namespace mesure {
+const bool actif = [] {
+    const char* e = getenv("SFX_PS5_MESURE");
+    return !(e && *e == '0');
+}();
+int64_t debut = 0, dernier = 0, pire = 0, t_cmds = 0, t_pres = 0, t_autres = 0;
+int images = 0;
+uint64_t carte0 = 0;
+std::atomic<int64_t> t_acq{0}, t_sync{0};   // le jeu : attente d'une texture de fenêtre, des syncs
+std::atomic<int64_t> fence_lat{0}, fence_max{0};   // vidage d'un FenceSync → son signal (GPU fini et vu)
+std::atomic<uint32_t> fence_n{0};
+uint64_t radv0[8] = {};
+void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
+    const int64_t dt = t1 - t0;
+    if (it.k == Item::Cmds) t_cmds += dt;
+    else if (it.k == Item::Present) t_pres += dt;
+    else t_autres += dt;
+    if (it.k != Item::Present) return;
+    if (dernier) pire = std::max(pire, t1 - dernier);
+    dernier = t1;
+    images++;
+    if (!debut) {
+        debut = t1, carte0 = vkr::attente_carte_us();
+        radv_ps5_waits_stats(radv0, 8);
+        ops_resume(0, false);
+        t_cmds = t_pres = t_autres = 0, t_acq = 0, t_sync = 0, fence_lat = 0, fence_max = 0, fence_n = 0;
+        return;
+    }
+    const int64_t duree = t1 - debut;
+    if (duree < 1000000000LL) return;
+    const uint64_t carte = vkr::attente_carte_us();
+    auto ms_s = [&](double ns) { return ns / 1e6 * (1e9 / (double)duree); };   // ms par seconde
+    HLOG("mesure", "%.1f img/s, pire %.1f ms | fil GPU occupé %.0f ms/s : commandes %.0f, présentation %.0f, autres %.0f ; "
+                   "attente de la carte %.0f | le jeu attend : fenêtre %.0f, syncs %.0f",
+         images * 1e9 / duree, pire / 1e6, ms_s((double)(t_cmds + t_pres + t_autres)), ms_s((double)t_cmds),
+         ms_s((double)t_pres), ms_s((double)t_autres), ms_s((carte - carte0) * 1e3), ms_s((double)t_acq.exchange(0)),
+         ms_s((double)t_sync.exchange(0)));
+    // détail : seulement les secondes lentes (moins de 55 images)
+    uint64_t radv[8] = {};
+    radv_ps5_waits_stats(radv, 8);
+    const double img_s = images * 1e9 / duree;
+    const uint32_t nf = fence_n.exchange(0);
+    const int64_t fl = fence_lat.exchange(0), fm = fence_max.exchange(0);
+    const std::string ops = ops_resume(images, img_s < 55);
+    if (img_s < 55)
+        HLOG("mesure", "détail : avis de fin %u (moy. %.2f ms, max %.2f) | par image : dessins %.0f, calculs %.0f, "
+                       "attentes après calcul %.0f | traduction (ms, nombre par image) :%s",
+             nf, nf ? fl / 1e6 / nf : 0.0, fm / 1e6, (radv[0] - radv0[0]) / (double)images,
+             (radv[7] - radv0[7]) / (double)images, (radv[6] - radv0[6]) / (double)images, ops.c_str());
+    memcpy(radv0, radv, sizeof radv0);
+    debut = t1, carte0 = carte, images = 0, pire = 0, t_cmds = t_pres = t_autres = 0;
+}
+}  // namespace mesure
+#endif
+
 void run_item(Item& it) {
     switch (it.k) {
     case Item::Cmds:
@@ -112,6 +174,19 @@ void run_item(Item& it) {
         const uint64_t v = vkr::flush_async();
         g_t_flush += now_us() - t0, g_n_flush++;
         const uint64_t sy = it.a;
+#ifdef __PROSPERO__
+        if (mesure::actif) {
+            const int64_t tf = sfx_ps5_ns();
+            vkr::when_done(v, [sy, tf] {
+                const int64_t l = sfx_ps5_ns() - tf;
+                mesure::fence_lat += l, mesure::fence_n++;
+                int64_t m = mesure::fence_max.load();
+                while (l > m && !mesure::fence_max.compare_exchange_weak(m, l)) {}
+                signal_done(sy, false);
+            });
+            break;
+        }
+#endif
         vkr::when_done(v, [sy] { signal_done(sy, false); });
         break;
     }
@@ -176,46 +251,6 @@ void run_item(Item& it) {
     }
 }
 
-#ifdef __PROSPERO__
-// PS5 : mesure légère, une ligne par seconde (SFX_PS5_MESURE=0 l'éteint). Le compteur du processeur (horloge_ps5.cpp,
-// ~10 ns) au lieu de steady_clock (appel système, 935 ns) : RECOMP_PERF ralentirait le jeu plusieurs fois. Dit qui
-// freine quand les images manquent : le fil du GPU (traduction des commandes, attente de la carte) ou le jeu.
-extern "C" int64_t sfx_ps5_ns();
-namespace mesure {
-const bool actif = [] {
-    const char* e = getenv("SFX_PS5_MESURE");
-    return !(e && *e == '0');
-}();
-int64_t debut = 0, dernier = 0, pire = 0, t_cmds = 0, t_pres = 0, t_autres = 0;
-int images = 0;
-uint64_t carte0 = 0;
-std::atomic<int64_t> t_acq{0}, t_sync{0};   // le jeu : attente d'une texture de fenêtre, des syncs
-void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
-    const int64_t dt = t1 - t0;
-    if (it.k == Item::Cmds) t_cmds += dt;
-    else if (it.k == Item::Present) t_pres += dt;
-    else t_autres += dt;
-    if (it.k != Item::Present) return;
-    if (dernier) pire = std::max(pire, t1 - dernier);
-    dernier = t1;
-    images++;
-    if (!debut) {
-        debut = t1, carte0 = vkr::attente_carte_us();
-        return;
-    }
-    const int64_t duree = t1 - debut;
-    if (duree < 1000000000LL) return;
-    const uint64_t carte = vkr::attente_carte_us();
-    auto ms_s = [&](double ns) { return ns / 1e6 * (1e9 / (double)duree); };   // ms par seconde
-    HLOG("mesure", "%.1f img/s, pire %.1f ms | fil GPU occupé %.0f ms/s : commandes %.0f, présentation %.0f, autres %.0f ; "
-                   "attente de la carte %.0f | le jeu attend : fenêtre %.0f, syncs %.0f",
-         images * 1e9 / duree, pire / 1e6, ms_s((double)(t_cmds + t_pres + t_autres)), ms_s((double)t_cmds),
-         ms_s((double)t_pres), ms_s((double)t_autres), ms_s((carte - carte0) * 1e3), ms_s((double)t_acq.exchange(0)),
-         ms_s((double)t_sync.exchange(0)));
-    debut = t1, carte0 = carte, images = 0, pire = 0, t_cmds = t_pres = t_autres = 0;
-}
-}  // namespace mesure
-#endif
 
 void gpu_thread() {
     for (;;) {

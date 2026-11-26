@@ -179,6 +179,32 @@ void perf_report_ops() {
     for (int i = 0; i < 96; i++) g_op_ns[i] = 0, g_op_n[i] = 0;
     HLOG("perf", "operations (ms/frame, count):%s", o.c_str());
 }
+#ifdef __PROSPERO__
+// PS5 : temps de traduction par type d'opération, sur le compteur du processeur (horloge_ps5.cpp) : la mesure par seconde
+// de nvn_gpu.cpp en donne les plus lourds dans les secondes lentes. SFX_PS5_MESURE=0 l'éteint.
+extern "C" int64_t sfx_ps5_ns();
+std::atomic<int64_t> g_opm_ns[96];
+std::atomic<uint32_t> g_opm_n[96];
+const bool g_opm_actif = [] {
+    const char* e = getenv("SFX_PS5_MESURE");
+    return !(e && *e == '0');
+}();
+std::string ops_resume(double images, bool garder) {   // les 6 plus lourds, ms et nombre par image ; remis à zéro
+    std::vector<std::pair<int64_t, int>> v;
+    for (int i = 0; i < 96; i++) v.push_back({g_opm_ns[i].exchange(0), i});
+    uint32_t n[96];
+    for (int i = 0; i < 96; i++) n[i] = g_opm_n[i].exchange(0);
+    if (!garder || images <= 0) return {};
+    std::sort(v.rbegin(), v.rend());
+    std::string o;
+    for (int k = 0; k < 6 && v[k].first > 0; k++) {
+        char b[96];
+        snprintf(b, sizeof b, " %s %.2f (%.0f)", opname((OpType)v[k].second), v[k].first / 1e6 / images, n[v[k].second] / images);
+        o += b;
+    }
+    return o;
+}
+#endif
 void nvn_execute(const std::vector<Op>& ops) {
     auto t_exec = std::chrono::steady_clock::now();
     struct Acc { std::chrono::steady_clock::time_point t; ~Acc() {
@@ -209,6 +235,9 @@ void nvn_execute(const std::vector<Op>& ops) {
         auto t_op = perf ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         struct OpAcc { bool on; OpType t; std::chrono::steady_clock::time_point t0; ~OpAcc() {
             if (on) { g_op_ns[(int)t % 96] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_op_n[(int)t % 96]++; } } } opacc{perf, o.t, t_op};
+#ifdef __PROSPERO__
+        struct OpM { int t; int64_t t0; ~OpM() { if (t0) { g_opm_ns[t] += sfx_ps5_ns() - t0; g_opm_n[t]++; } } } opm{(int)o.t % 96, g_opm_actif ? sfx_ps5_ns() : 0};
+#endif
         const uint64_t* a = o.a;
         switch (o.t) {
         case OpType::RenderTargets: {
