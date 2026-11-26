@@ -128,6 +128,9 @@ inline bool plat_existe(const char* p) {
 // Mêmes appels que les fibres de Windows, sur ucontext : chaque fibre a sa propre pile hôte, réservée par mmap (les
 // pages ne prennent de la RAM qu'au premier accès). swapcontext garde aussi l'état flottant (MXCSR, mot de contrôle
 // x87), comme FIBER_FLAG_FLOAT_SWITCH.
+#ifdef __PROSPERO__   // (PS5 : ucontext y corrompt le tas ; changement de contexte à part, mêmes appels)
+#include "ps5/fibre_ps5.h"
+#else
 #define FIBER_FLAG_FLOAT_SWITCH 0x1
 #define WINAPI
 struct PlatFibre {
@@ -188,6 +191,7 @@ inline void DeleteFiber(void* p) {
     if (f->pile) munmap(f->pile, f->taille);
     delete f;
 }
+#endif  // !__PROSPERO__
 inline unsigned long GetLastError() { return (unsigned long)errno; }
 
 // ---------------------------------------------------------------- types et fichiers (équivalents des appels Win32 du runtime)

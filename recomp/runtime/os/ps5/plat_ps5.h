@@ -63,6 +63,12 @@ __attribute__((noreturn)) void sfx_ps5_exit(int code);
 #define readlink sfx_ps5_readlink
 #define _exit sfx_ps5_exit
 
+// setpriority (SetThreadPriority de plat_linux.h, sur l'identifiant du fil) : sous FreeBSD, PRIO_PROCESS désigne le
+// processus entier (Grapnel : « setpriority would take the process »). Sur la console, la priorité d'un fil n'est pas
+// changée : sans effet, réussi.
+#include <sys/resource.h>
+#define setpriority(qui, id, prio) ((void)(qui), (void)(id), (void)(prio), 0)
+
 #ifdef __cplusplus
 extern "C" {
 #endif

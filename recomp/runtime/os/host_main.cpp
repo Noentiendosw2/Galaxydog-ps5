@@ -842,7 +842,11 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+#ifdef __PROSPERO__   // (PS5 : ni ligne de commande ni dossier courant ; le journal va dans le dossier de données)
+    std::string manifest, logpath = "/data/starfox/recomp_run.log";
+#else
     std::string manifest, logpath = "recomp_run.log";
+#endif
     double dump_after = 0;
     bool trace_api = false;
     double profile_at = 0;

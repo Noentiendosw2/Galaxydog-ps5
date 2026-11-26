@@ -1,14 +1,20 @@
 // Portage PS5 (StarFox PS5) : le démarrage et la fin du titre sur la console.
 //
+//   - Le dossier de données, /data/starfox (comme /data/grapnel de Grapnel) : la copie du jeu, les sauvegardes, les
+//     réglages et le journal, hors du dossier du titre, qu'une nouvelle version remplace entier. Le dossier en 0777 :
+//     un fichier fait par le titre en 0644 ne se remplace ni ne s'efface par FTP (Oberon) ; s'il en reste, chmod -R
+//     777 sur /data/starfox depuis le client FTP.
 //   - Réglages : la console ne passe ni ligne de commande ni environnement à un titre. Les variables que le runtime lit
-//     (RECOMP_*, SFX_PS5_*, RADV_*) viennent de /app0/starfox_env.txt (NOM=valeur par ligne, # pour un commentaire,
-//     comme longshot_env.txt de Longshot), puis des valeurs par défaut ci-dessous pour ce que le fichier ne dit pas.
+//     (RECOMP_*, SFX_PS5_*, RADV_*) viennent de /data/starfox/starfox_env.txt, sinon de /app0/starfox_env.txt
+//     (NOM=valeur par ligne, # pour un commentaire, comme longshot_env.txt de Longshot), puis des valeurs par défaut
+//     ci-dessous pour ce que le fichier ne dit pas.
 //   - La copie du joueur (.nup) : RECOMP_NUP si le fichier le donne, sinon le premier .nup trouvé dans les dossiers
 //     connus (/data/starfox, …). Lue sur place, jamais copiée ni modifiée.
 //   - Le dossier de l'exécutable : le runtime en déduit tous ses chemins (manifeste, recomp.ini, caches, images du code
 //     dans <racine>/work). Sous Linux il lit /proc/self/exe, que la console n'a pas : readlink répond ici, et le titre
 //     reprend la disposition du PC (/app0/recomp/build/full/recomp_main, racine /app0/).
-//   - Les sauvegardes : $XDG_DATA_HOME/SpaceAnimalsRecomp/save (svc_fs.cpp), donc /app0/user/SpaceAnimalsRecomp/save.
+//   - Les sauvegardes : $XDG_DATA_HOME/SpaceAnimalsRecomp/save (svc_fs.cpp), donc /data/starfox/SpaceAnimalsRecomp/save ;
+//     le journal : /data/starfox/recomp_run.log (host_main.cpp).
 //   - La fin : un titre se ferme en demandant au shell de le fermer (sceSystemServiceLoadExec("exit")) ; _exit et
 //     exit le tuent, et la console signale alors un plantage (Longshot, host/ps5/win32_ps5.h). plat_ps5.h redirige
 //     _exit ici ; la fin de main passe par catchReturnFromMain (os/ps5/platform.c).
@@ -35,15 +41,22 @@ int sceKernelUsleep(unsigned microseconds);
 namespace {
 
 constexpr const char* EXE = "/app0/recomp/build/full/recomp_main";
-constexpr const char* FICHIER_REGLAGES = "/app0/starfox_env.txt";
+constexpr const char* DONNEES = "/data/starfox";
+constexpr const char* FICHIERS_REGLAGES[] = {"/data/starfox/starfox_env.txt", "/app0/starfox_env.txt"};
 // Dossiers où chercher la copie du joueur, dans l'ordre (le premier .nup trouvé)
 constexpr const char* DOSSIERS_NUP[] = {"/data/starfox", "/data/starfox/roms", "/data/homebrew/starfox",
                                         "/mnt/usb0/starfox", "/mnt/usb1/starfox", "/app0"};
 
 void lire_reglages() {
-    FILE* f = fopen(FICHIER_REGLAGES, "r");
+    FILE* f = nullptr;
+    const char* lu = nullptr;
+    for (const char* p : FICHIERS_REGLAGES)
+        if ((f = fopen(p, "r"))) {
+            lu = p;
+            break;
+        }
     if (!f) {
-        say("réglages : pas de %s (valeurs par défaut)", FICHIER_REGLAGES);
+        say("réglages : pas de %s (valeurs par défaut)", FICHIERS_REGLAGES[0]);
         return;
     }
     char ligne[1024];
@@ -64,7 +77,7 @@ void lire_reglages() {
         n++;
     }
     fclose(f);
-    say("réglages : %d lus dans %s", n, FICHIER_REGLAGES);
+    say("réglages : %d lus dans %s", n, lu);
 }
 
 std::string chercher_nup() {
@@ -87,14 +100,26 @@ std::string chercher_nup() {
 
 // Après platform_init (os/ps5/sdl_ps5.cpp, priorité 101) : stderr va déjà au klog.
 __attribute__((constructor(102))) void demarrer() {
+    // (umask n'est pas exporté à un titre, comme Longshot l'a vu : chmod du dossier à la place)
+    if (mkdir(DONNEES, 0777) && errno != EEXIST)
+        say("dossier de données %s : impossible à créer (%d) ; ShadowMountPlus 1.7beta3 ou plus rend /data visible", DONNEES,
+            errno);
+    chmod(DONNEES, 0777);
     lire_reglages();
     // valeurs par défaut (le fichier de réglages passe avant : setenv sans écraser)
-    setenv("HOME", "/app0", 0);
-    setenv("XDG_DATA_HOME", "/app0/user", 0);
+    setenv("HOME", DONNEES, 0);
+    setenv("XDG_DATA_HOME", DONNEES, 0);
     // La GPU de la PS5 de base est une GFX10.1 que PS5_Mesa annonce GFX10.3 : son chemin de géométrie NGG bloque le GPU
     // sur de longues suites de dessins éclairés (Longshot Oberon) ; sans lui, rien de perdu.
     setenv("RADV_DEBUG", "nongg", 0);
-    mkdir("/app0/user", 0777);
+    // Grapnel (ps5/hookshot_env.default.txt, « GPU stability ») : le pilote attend le moteur de calcul après chaque
+    // envoi, sans allocation tardive du cache de paramètres : « la combinaison qui tourne sans blocage du GPU sur cette
+    // console ». Lus par le RADV construit avec les correctifs de Grapnel (ps5/mesa-patches) ; sans eux, sans effet.
+    setenv("RADV_PS5_SYNC_CS", "1", 0);
+    setenv("RADV_PS5_LATE_ALLOC", "off", 0);
+    // le cache de shaders du pilote dans le dossier de données : il survit au remplacement du dossier du titre
+    setenv("MESA_SHADER_CACHE_DIR", "/data/starfox/radv-shader-cache", 0);
+    setenv("MESA_SHADER_CACHE_MAX_SIZE", "2G", 0);
     if (!getenv("RECOMP_NUP")) {
         const std::string nup = chercher_nup();
         if (!nup.empty()) setenv("RECOMP_NUP", nup.c_str(), 1);

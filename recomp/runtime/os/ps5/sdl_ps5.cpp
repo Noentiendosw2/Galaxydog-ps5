@@ -87,6 +87,10 @@ std::mutex g_pad_mx;
 bool g_pad_ouvert = false, g_pad_present = false;
 struct pad_reading g_lecture{};
 uint32_t g_boutons = 0;
+// Une manette posée, qu'on ne touche pas, se dit « déconnectée » puis « connectée » une fois par seconde (Grapnel,
+// docs/ps5-port.md, runs 3 et 4) : elle reste branchée tant qu'elle a dit l'être dans les 2 dernières secondes.
+double g_vue_connectee = -1e9;
+bool g_connectee = false;
 
 int16_t axe(uint8_t v) { return (int16_t)std::clamp(((int)v - 128) * 256, -32768, 32767); }
 int16_t gachette(uint8_t v) { return (int16_t)(v * 32767 / 255); }
@@ -321,11 +325,14 @@ void SDL_UpdateGamepads(void) {
     const struct pad_reading* r = nullptr;
     const int n = pad_readings(&r);
     if (n > 0) g_lecture = r[n - 1];   // la plus récente
+    const double t = now_seconds();
+    if (g_lecture.connected) g_vue_connectee = t;
+    g_connectee = t - g_vue_connectee < 2.0;
     g_boutons = (g_lecture.buttons & PAD_INTERCEPTED) ? 0 : g_lecture.buttons;   // shell au premier plan : rien
 }
 SDL_JoystickID* SDL_GetGamepads(int* n) {
     std::lock_guard<std::mutex> l(g_pad_mx);
-    const bool la = g_pad_present && g_lecture.connected;
+    const bool la = g_pad_present && g_connectee;
     SDL_JoystickID* ids = (SDL_JoystickID*)calloc(2, sizeof(SDL_JoystickID));
     if (ids && la) ids[0] = ID_MANETTE;
     if (n) *n = la ? 1 : 0;
@@ -335,7 +342,7 @@ SDL_Gamepad* SDL_OpenGamepad(SDL_JoystickID id) { return id == ID_MANETTE ? (SDL
 void SDL_CloseGamepad(SDL_Gamepad*) {}
 bool SDL_GamepadConnected(SDL_Gamepad* g) {
     std::lock_guard<std::mutex> l(g_pad_mx);
-    return g && g_pad_present && g_lecture.connected;
+    return g && g_pad_present && g_connectee;
 }
 // Positions de SDL : SOUTH = croix, EAST = rond, WEST = carré, NORTH = triangle. BACK = pavé tactile (le bouton
 // Create de la DualSense reste au système) ; avec START (Options), ils ouvrent le menu en jeu (input.cpp).
