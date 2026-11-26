@@ -186,6 +186,46 @@ struct Pile {
 constexpr int MAX_PILES = 1024;
 Pile g_piles[MAX_PILES];
 
+// Arène des piles : 64 Go d'adresses à nous, [160, 224) Go, hors de la zone du jeu [64, 128), du tas de la plateforme
+// [128, 144), de RADV [256, 512) et des bibliothèques du système (vers 32 Go). Laissée au choix de la console
+// (ps5_vrange_reserve sans adresse), une pile finissait, au-delà de ~60 fils et fibres, au milieu des modules du
+// système (0x8_0000_0000…) où la mémoire directe ne se projette pas (0x80020016) : CreateFiberEx échouait (2026-11-25,
+// quatrième essai, en passant la cinématique). Les places rendues sont reprises par taille.
+constexpr uint64_t ARENE = 0x2800000000ull, ARENE_TAILLE = 0x1000000000ull;
+bool g_arene = false, g_arene_essayee = false;
+uint64_t g_arene_suite = ARENE;
+std::vector<std::pair<uint64_t, uint64_t>>* g_arene_libres;   // (taille, base) des places rendues
+
+uint64_t arene_prendre(uint64_t taille) {   // g_mx tenu ; 0 si l'arène n'a plus de place
+    if (!g_arene_essayee) {
+        g_arene_essayee = true;
+        g_arene = true;
+        for (uint64_t a = ARENE; a < ARENE + ARENE_TAILLE; a += MORCEAU)
+            if (ps5_vrange_reserve_at((void*)a, MORCEAU) != 0) {
+                klog("[ps5mem] arène des piles : %#llx non réservé ; piles placées par la console",
+                     (unsigned long long)a);
+                for (uint64_t b = ARENE; b < a; b += MORCEAU) ps5_vrange_release((void*)b, MORCEAU);
+                g_arene = false;
+                break;
+            }
+        if (g_arene) klog("[ps5mem] arène des piles réservée : %#llx..%#llx", (unsigned long long)ARENE,
+                          (unsigned long long)(ARENE + ARENE_TAILLE));
+        g_arene_libres = new std::vector<std::pair<uint64_t, uint64_t>>();
+    }
+    if (!g_arene) return 0;
+    for (size_t i = 0; i < g_arene_libres->size(); i++)
+        if ((*g_arene_libres)[i].first == taille) {
+            const uint64_t b = (*g_arene_libres)[i].second;
+            g_arene_libres->erase(g_arene_libres->begin() + (long)i);
+            return b;
+        }
+    if (g_arene_suite + taille > ARENE + ARENE_TAILLE) return 0;
+    const uint64_t b = g_arene_suite;
+    g_arene_suite += taille;
+    return b;
+}
+bool dans_arene(uint64_t a) { return g_arene && a >= ARENE && a < ARENE + ARENE_TAILLE; }
+
 Pile* pile_de(uint64_t a) {
     for (Pile& p : g_piles)
         if (p.taille && a >= p.base && a < p.base + p.taille) return &p;
@@ -340,11 +380,12 @@ extern "C" void* sfx_ps5_mmap(void* adresse, size_t n, int prot, int flags, int 
     if (!(flags & MAP_STACK)) return mmap(adresse, n, prot, flags, fd, off);
     const size_t taille = (n + UNITE - 1) & ~(UNITE - 1);
     void* base = nullptr;
-    if (ps5_vrange_reserve(taille, adresse, UNITE, &base) != 0) {
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (const uint64_t b = arene_prendre(taille)) base = (void*)b;   // (déjà réservé : l'arène entière l'est)
+    else if (ps5_vrange_reserve(taille, adresse, UNITE, &base) != 0) {
         errno = ENOMEM;
         return MAP_FAILED;
     }
-    std::lock_guard<std::mutex> lk(g_mx);
     for (Pile& p : g_piles) {
         if (p.taille) continue;
         p.etat = (uint8_t*)calloc(taille / UNITE, 1);
@@ -373,7 +414,8 @@ extern "C" void* sfx_ps5_mmap(void* adresse, size_t n, int prot, int flags, int 
         g_octets_piles += haut;
         return base;
     }
-    ps5_vrange_release(base, taille);
+    if (dans_arene((uint64_t)base)) g_arene_libres->push_back({taille, (uint64_t)base});
+    else ps5_vrange_release(base, taille);
     errno = ENOMEM;
     return MAP_FAILED;
 }
@@ -402,7 +444,9 @@ extern "C" int sfx_ps5_munmap(void* adresse, size_t n) {
         g_octets_piles -= (fin - k) * UNITE;
         k = fin;
     }
-    ps5_vrange_release((void*)p->base, p->taille);
+    // (une place de l'arène reste réservée, pour la pile suivante de même taille ; ailleurs, rendue à la console)
+    if (dans_arene(p->base)) g_arene_libres->push_back({p->taille, p->base});
+    else ps5_vrange_release((void*)p->base, p->taille);
     free(p->etat), free(p->phys);
     *p = Pile{};
     return 0;
