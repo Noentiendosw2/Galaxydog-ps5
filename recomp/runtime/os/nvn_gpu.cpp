@@ -176,6 +176,47 @@ void run_item(Item& it) {
     }
 }
 
+#ifdef __PROSPERO__
+// PS5 : mesure légère, une ligne par seconde (SFX_PS5_MESURE=0 l'éteint). Le compteur du processeur (horloge_ps5.cpp,
+// ~10 ns) au lieu de steady_clock (appel système, 935 ns) : RECOMP_PERF ralentirait le jeu plusieurs fois. Dit qui
+// freine quand les images manquent : le fil du GPU (traduction des commandes, attente de la carte) ou le jeu.
+extern "C" int64_t sfx_ps5_ns();
+namespace mesure {
+const bool actif = [] {
+    const char* e = getenv("SFX_PS5_MESURE");
+    return !(e && *e == '0');
+}();
+int64_t debut = 0, dernier = 0, pire = 0, t_cmds = 0, t_pres = 0, t_autres = 0;
+int images = 0;
+uint64_t carte0 = 0;
+std::atomic<int64_t> t_acq{0}, t_sync{0};   // le jeu : attente d'une texture de fenêtre, des syncs
+void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
+    const int64_t dt = t1 - t0;
+    if (it.k == Item::Cmds) t_cmds += dt;
+    else if (it.k == Item::Present) t_pres += dt;
+    else t_autres += dt;
+    if (it.k != Item::Present) return;
+    if (dernier) pire = std::max(pire, t1 - dernier);
+    dernier = t1;
+    images++;
+    if (!debut) {
+        debut = t1, carte0 = vkr::attente_carte_us();
+        return;
+    }
+    const int64_t duree = t1 - debut;
+    if (duree < 1000000000LL) return;
+    const uint64_t carte = vkr::attente_carte_us();
+    auto ms_s = [&](double ns) { return ns / 1e6 * (1e9 / (double)duree); };   // ms par seconde
+    HLOG("mesure", "%.1f img/s, pire %.1f ms | fil GPU occupé %.0f ms/s : commandes %.0f, présentation %.0f, autres %.0f ; "
+                   "attente de la carte %.0f | le jeu attend : fenêtre %.0f, syncs %.0f",
+         images * 1e9 / duree, pire / 1e6, ms_s((double)(t_cmds + t_pres + t_autres)), ms_s((double)t_cmds),
+         ms_s((double)t_pres), ms_s((double)t_autres), ms_s((carte - carte0) * 1e3), ms_s((double)t_acq.exchange(0)),
+         ms_s((double)t_sync.exchange(0)));
+    debut = t1, carte0 = carte, images = 0, pire = 0, t_cmds = t_pres = t_autres = 0;
+}
+}  // namespace mesure
+#endif
+
 void gpu_thread() {
     for (;;) {
         Item it;
@@ -189,7 +230,13 @@ void gpu_thread() {
             g_gpu_phase.store("translating the game's graphics commands");
         }
         uint64_t t0 = now_us();
+#ifdef __PROSPERO__
+        const int64_t m0 = mesure::actif ? sfx_ps5_ns() : 0;
         run_item(it);
+        if (mesure::actif) mesure::element(it, m0, sfx_ps5_ns());
+#else
+        run_item(it);
+#endif
         const uint64_t dt = now_us() - t0;
         g_t_busy += dt;
         static std::atomic<uint64_t> par_type[7], nb_type[7];   // RECOMP_PERF : temps occupé par type d'élément
@@ -249,6 +296,9 @@ int sync_wait(uint64_t sync, int64_t timeout_ns) {   // NVNsyncWaitResult
     if (timeout_ns == 0) return 2;
     uint64_t t0 = now_us();
     struct Acc { uint64_t t0; ~Acc() { g_t_sync += now_us() - t0, g_n_sync++; } } acc{t0};
+#ifdef __PROSPERO__
+    struct AccM { int64_t t0 = mesure::actif ? sfx_ps5_ns() : 0; ~AccM() { if (t0) mesure::t_sync += sfx_ps5_ns() - t0; } } accm;
+#endif
     if (timeout_ns < 0 || (uint64_t)timeout_ns > 3600ull * 1000000000ull) {
         g_sync_cv.wait(lk, ready);
         return 1;   // CONDITION_SATISFIED
@@ -333,6 +383,9 @@ void gpu_acquire_wait() {
     static const bool vsync = !getenv("RECOMP_NO_VSYNC_EMU");
     uint64_t t0 = now_us();
     struct Acc { uint64_t t0; ~Acc() { g_t_acq += now_us() - t0; } } acc{t0};
+#ifdef __PROSPERO__
+    struct AccM { int64_t t0 = mesure::actif ? sfx_ps5_ns() : 0; ~AccM() { if (t0) mesure::t_acq += sfx_ps5_ns() - t0; } } accm;
+#endif
     for (;;) {
         uint64_t wake = 0;
         {

@@ -9262,6 +9262,10 @@ bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
     return true;
 }
 
+// attentes cumulées du GPU par le fil de traduction (µs, jamais remis à zéro sans RECOMP_PERF) : mesure par seconde de
+// nvn_gpu.cpp (PS5)
+uint64_t attente_carte_us() { return g_wait_us.load(std::memory_order_relaxed); }
+
 }  // namespace vkr
 
 // Menu en jeu (menu.h) : la technique en service, dite sous les lignes de l'onglet Graphismes

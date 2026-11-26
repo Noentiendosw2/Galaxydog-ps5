@@ -70,5 +70,7 @@ bool copy_buffer(uint64_t src, uint64_t dst, uint64_t size);
 void copy_texture_to_texture(uint64_t srckey, uint32_t slevel, uint32_t slayer, const int32_t* sregion, uint64_t dstkey,
                              uint32_t dlevel, uint32_t dlayer, const int32_t* dregion, uint32_t flags);
 
+uint64_t attente_carte_us();   // le fil de traduction attendant le GPU, cumulé (µs)
+
 }  // namespace vkr
 }  // namespace hos
