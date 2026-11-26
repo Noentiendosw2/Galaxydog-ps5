@@ -102,12 +102,53 @@ int64_t prendre(uint64_t n, uint64_t* pris) {
     return p;
 }
 
+// Fenêtre de mise à zéro : 1 Go d'adresses à nous, [224, 225) Go, juste au-dessus de l'arène des piles. La console rend
+// la mémoire directe telle qu'on l'a laissée ; elle est remise à zéro ici AVANT d'être projetée chez le jeu. Remise à
+// zéro après coup, à sa place (jusqu'au 7e essai), elle effaçait ce qu'un autre fil venait d'y écrire : dès la
+// projection, l'unité est accessible sans faute, et un fil de chargement qui écrivait là perdait ses données (2026-11-25,
+// septième essai : un objet du tutoriel relu à zéro, pointeur nul dans f_110f7e9560, 3 s après le début du jeu).
+constexpr uint64_t ZERO_FEN = 0x3800000000ull, ZERO_TAILLE = 1ull << 30;
+int g_zero_fen = 0;   // 0 pas encore essayée, 1 réservée, -1 refusée (remise à zéro sur place, comme avant)
+
+bool remettre_a_zero(int64_t p, uint64_t n) {   // g_mx tenu
+    if (!g_zero_fen) {
+        void* ou = (void*)ZERO_FEN;
+        g_zero_fen = sceKernelReserveVirtualRange(&ou, ZERO_TAILLE, PS5_KERNEL_MAP_FIXED, UNITE) == 0 &&
+                             ou == (void*)ZERO_FEN
+                         ? 1
+                         : -1;
+        klog(g_zero_fen > 0 ? "[ps5mem] fenêtre de mise à zéro réservée : %#llx" :
+                              "[ps5mem] fenêtre de mise à zéro %#llx refusée : remise à zéro sur place",
+             (unsigned long long)ZERO_FEN);
+    }
+    if (g_zero_fen < 0) return false;
+    for (uint64_t fait = 0; fait < n;) {
+        const uint64_t t = std::min(n - fait, ZERO_TAILLE);
+        void* ou = (void*)ZERO_FEN;
+        sceKernelMunmap(ou, t);
+        const bool ok = sceKernelMapDirectMemory(&ou, t, PS5_KERNEL_PROT_CPU_READ | PS5_KERNEL_PROT_CPU_WRITE,
+                                                 PS5_KERNEL_MAP_FIXED, p + (int64_t)fait, UNITE) == 0 &&
+                        ou == (void*)ZERO_FEN;
+        if (ok) memset(ou, 0, t);
+        sceKernelMunmap((void*)ZERO_FEN, t);
+        ou = (void*)ZERO_FEN;
+        if (sceKernelReserveVirtualRange(&ou, t, PS5_KERNEL_MAP_FIXED, UNITE) != 0 || ou != (void*)ZERO_FEN) {
+            klog("[ps5mem] fenêtre de mise à zéro perdue : remise à zéro sur place");
+            g_zero_fen = -1;
+        }
+        if (!ok) return false;
+        fait += t;
+    }
+    return true;
+}
+
 // Projette de la mémoire directe remise à zéro sur [a, a + n) (réservé, aligné sur l'unité) ; faux s'il n'y en a plus
 bool adosser(uint64_t a, uint64_t n, int64_t* phys_par_unite) {
     for (uint64_t fait = 0; fait < n;) {
         uint64_t pris = 0;
         const int64_t p = prendre(n - fait, &pris);
         if (p < 0) return false;
+        const bool propre = remettre_a_zero(p, pris);
         void* ou = (void*)(a + fait);
         const int r = sceKernelMapDirectMemory(&ou, pris, PROT_JEU, PS5_KERNEL_MAP_FIXED, p, UNITE);
         if (r || ou != (void*)(a + fait)) {
@@ -115,7 +156,7 @@ bool adosser(uint64_t a, uint64_t n, int64_t* phys_par_unite) {
                  (unsigned long long)pris, (unsigned)r);
             return false;
         }
-        memset((void*)(a + fait), 0, pris);   // la console rend la mémoire directe telle qu'on l'a laissée
+        if (!propre) memset((void*)(a + fait), 0, pris);   // (sans la fenêtre : sur place, avec le risque ci-dessus)
         for (uint64_t k = 0; k < pris / UNITE; k++) phys_par_unite[(fait / UNITE) + k] = p + (int64_t)(k * UNITE);
         fait += pris;
     }

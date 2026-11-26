@@ -124,6 +124,9 @@ __attribute__((constructor(102))) void demarrer() {
     setenv("MESA_SHADER_CACHE_MAX_SIZE", "2G", 0);
     // pas de vidage des étages de shaders inconnus (outil de traduction hors ligne du PC ; écritures lentes ici)
     setenv("RECOMP_NO_SHADER_DUMP", "1", 0);
+    // memmove / memcpy / strcmp du jeu (SDK de la Switch, recompilées) plutôt que celles de libc.prx : avec celles de la
+    // console, une donnée du jeu se corrompait en chargeant le tutoriel (2026-11-25, 5e et 6e essais ; passé au 7e)
+    setenv("RECOMP_NO_HOST_LIBC", "1", 0);
     // dossier courant : celui de l'exécutable, comme le lanceur du PC le donne (chemins relatifs des outils de
     // diagnostic : shaders/, drawdump/)
     if (chdir("/app0/recomp/build/full")) say("chdir /app0/recomp/build/full : %d", errno);
