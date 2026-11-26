@@ -351,6 +351,26 @@ extern "C" void* sfx_ps5_mmap(void* adresse, size_t n, int prot, int flags, int 
         p.phys = (int64_t*)calloc(taille / UNITE, sizeof(int64_t));
         if (!p.etat || !p.phys) break;
         p.base = (uint64_t)base, p.taille = taille, p.garde = 0;
+        // Le haut de la pile, adossé tout de suite : un fil neuf écrit sur sa pile dans libkernel avant d'atteindre notre
+        // code (et sa pile de secours, fil_debut), et une faute là ne peut être traitée nulle part : le titre meurt
+        // (2026-11-25, deuxième essai sur la console : « page not present » sur le haut de la pile du fil principal du
+        // jeu, rip dans libkernel). Longshot adosse les 8 Mo du haut, Grapnel 1 Mo ; ici 2 Mo pour un fil (pile de 256
+        // Mo), 256 Ko pour une fibre (64 Mo), le reste à la demande. SFX_PS5_PILE_KB les change.
+        static const uint64_t demande = [] {
+            const char* e = getenv("SFX_PS5_PILE_KB");
+            return e ? (uint64_t)atoll(e) << 10 : 0;
+        }();
+        uint64_t haut = demande ? demande : (taille >= (128ull << 20) ? 2ull << 20 : 256ull << 10);
+        haut = std::min<uint64_t>((haut + UNITE - 1) & ~(UNITE - 1), taille - UNITE);   // (l'unité du bas : la garde)
+        const uint64_t u0 = (taille - haut) / UNITE;
+        if (!adosser(p.base + u0 * UNITE, haut, p.phys + u0)) {
+            klog("[ps5mem] pile de %llu Mo : plus de mémoire directe pour son haut", (unsigned long long)(taille >> 20));
+            free(p.etat), free(p.phys);
+            p = Pile{};
+            break;
+        }
+        for (uint64_t k = u0; k < taille / UNITE; k++) p.etat[k] = ADOSSEE;
+        g_octets_piles += haut;
         return base;
     }
     ps5_vrange_release(base, taille);

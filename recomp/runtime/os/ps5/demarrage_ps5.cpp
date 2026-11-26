@@ -105,6 +105,8 @@ __attribute__((constructor(102))) void demarrer() {
         say("dossier de données %s : impossible à créer (%d) ; ShadowMountPlus 1.7beta3 ou plus rend /data visible", DONNEES,
             errno);
     chmod(DONNEES, 0777);
+    // le journal de la partie précédente est gardé à côté (le lanceur du PC fait de même)
+    rename("/data/starfox/recomp_run.log", "/data/starfox/recomp_run_precedent.log");
     lire_reglages();
     // valeurs par défaut (le fichier de réglages passe avant : setenv sans écraser)
     setenv("HOME", DONNEES, 0);
