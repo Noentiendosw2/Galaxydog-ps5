@@ -263,12 +263,15 @@ bool SDL_Vulkan_CreateSurface(SDL_Window*, VkInstance inst, const VkAllocationCa
     n = 16;
     vkGetDisplayModePropertiesKHR(gpu, ecran.display, &n, modes);
     if (!n) return erreur("l'écran n'a aucun mode");
-    uint32_t k = 0;
+    // le mode demandé ; sinon 1920x1080 ; sinon le premier (la console liste 3840x2160 d'abord : pas par défaut)
+    uint32_t k = UINT32_MAX, hd = UINT32_MAX;
     for (uint32_t i = 0; i < n; i++) {
         const VkExtent2D t = modes[i].parameters.visibleRegion;
         say("[sdl_ps5] mode %u : %ux%u à %.3f Hz", i, t.width, t.height, modes[i].parameters.refreshRate / 1000.0);
         if ((int)t.width == g_ecran.w && (int)t.height == g_ecran.h) k = i;
+        if (t.width == 1920 && t.height == 1080) hd = i;
     }
+    if (k == UINT32_MAX) k = hd != UINT32_MAX ? hd : 0;
     const VkExtent2D t = modes[k].parameters.visibleRegion;
     g_ecran.w = (int)t.width, g_ecran.h = (int)t.height, g_ecran.hz = modes[k].parameters.refreshRate / 1000.0f;
     VkDisplaySurfaceCreateInfoKHR ci{VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR};

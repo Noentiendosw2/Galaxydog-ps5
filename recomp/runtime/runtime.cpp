@@ -294,11 +294,19 @@ std::atomic<int64_t> g_stall_grace{STALL_GRACE};   // crédit du blocage en cour
 std::atomic<int64_t> g_stall_retire{0};   // ns retirées au compteur par les blocages finis
 int64_t g_stall_credit = STALL_GRACE;     // crédit restant (sous g_stall_mx)
 int64_t g_stall_fin = 0;                  // fin du dernier blocage, pour la recharge (sous g_stall_mx)
+#ifdef __PROSPERO__
+extern "C" int64_t sfx_ps5_ns();   // os/ps5/horloge_ps5.cpp : le compteur du processeur, pas un appel système (935 ns)
+int64_t host_ns() {
+    static const int64_t t0 = sfx_ps5_ns();
+    return sfx_ps5_ns() - t0;
+}
+#else
 int64_t host_ns() {
     using namespace std::chrono;
     static const auto t0 = steady_clock::now();
     return duration_cast<nanoseconds>(steady_clock::now() - t0).count();
 }
+#endif
 bool stall_actif() {
     static const bool non = getenv("RECOMP_NO_CLOCK_PAUSE") != nullptr;
     return !non;

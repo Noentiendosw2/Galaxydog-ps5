@@ -416,20 +416,28 @@ void lignes_init() {
         Ligne l{vue, G_CURSEUR, nom, v, 0, 100, pas, tx, false, cle, ap};
         g_lignes.push_back(l);
     };
+#ifndef __PROSPERO__   // (PS5 : réglage du PC)
     choix(V_GRAPHISMES, "aff", &Choix::plein_ecran, 1, tx_aff, false, "window_mode", ap_aff);
+#endif
     choix(V_GRAPHISMES, "res", &Choix::resolution, 4, tx_res, true, "resolution");
+#ifndef __PROSPERO__   // (PS5 : réglage du PC)
     choix(V_GRAPHISMES, "hz", &Choix::hz, 2, tx_hz, true, "refresh_rate");
+#endif
     choix(V_GRAPHISMES, "cadence", &Choix::cadence, 1, tx_oui_non, false, "frame_pacing", ap_cadence);
     choix(V_GRAPHISMES, "echelle", &Choix::echelle, 3, tx_echelle, true, "render_scale");
+#ifndef __PROSPERO__   // (PS5 : réglage du PC)
     choix(V_GRAPHISMES, "dlss", &Choix::dlss, 5, tx_dlss, true, "dlss");
     choix(V_GRAPHISMES, "dlss_modele", &Choix::dlss_modele, 1, tx_dlss_modele, true, "dlss_model");
+#endif
 #ifndef _WIN32   // brouillard volumétrique : réglage de la page Graphismes du launcher sous Linux (Steam Deck)
     choix(V_GRAPHISMES, "brouillard", &Choix::brouillard, 1, tx_oui_non, true, "volumetric_fog");
 #endif
+#ifndef __PROSPERO__   // (PS5 : réglage du PC)
     choix(V_GRAPHISMES, "fsr", &Choix::fsr, 5, tx_fsr, true, "fsr");
     choix(V_GRAPHISMES, "fsr_version", &Choix::fsr_version, 2, tx_fsr_version, true, "fsr_version");
     curseur(V_GRAPHISMES, "nettete", &Choix::nettete, 10, tx_nettete, "fsr_sharpness", ap_nettete);
     choix(V_GRAPHISMES, "carte", &Choix::carte, (int)g_cartes.size(), tx_carte, true, "gpu");
+#endif
     curseur(V_CONTROLES, "vib", &Choix::vibration, 10, tx_vib, "vibration", ap_vib);
     if (settings().mouse_keyboard) {   // mode souris (lu au démarrage) : sa vitesse, qui vaut tout de suite
         Ligne l{V_CONTROLES, G_CURSEUR, "souris_vitesse", &Choix::souris_vitesse, 10, std::max(500, g_c.souris_vitesse), 10,
@@ -550,9 +558,28 @@ void ouvrir() {
     g_dir = -1;
     g_ouvert = true;
 }
+#ifdef __PROSPERO__
+// PS5 : un réglage lu au démarrage (résolution, échelle…) ne vaut qu'au prochain lancement. En fermant le menu après
+// en avoir changé un, un avis le dit : Valider enregistre et ferme le jeu (à relancer depuis l'écran d'accueil),
+// Retour remet ces réglages comme avant et ferme le menu.
+bool g_avis_relance = false;
+bool relance_en_attente() {
+    for (const Ligne& l : g_lignes)
+        if (l.relance && l.v && g_c.*l.v != g_depart.*l.v) return true;
+    return false;
+}
+bool resolution_changee() { return g_c.resolution != g_depart.resolution || g_c.echelle != g_depart.echelle; }
+#endif
 void fermer() {
     g_attente = 0;
     g_confirme = false;
+#ifdef __PROSPERO__
+    if (g_avis_relance) return;   // l'avis attend Valider ou Retour (agir), pas la touche du menu
+    if (relance_en_attente()) {
+        g_avis_relance = true;   // l'avis d'abord (dessiner_menu) ; agir() en décide
+        return;
+    }
+#endif
     enregistrer();
     g_relache = true;
     g_ouvert = false;
@@ -623,6 +650,23 @@ void pas_de_valeur(const Ligne& l, int sens) {
     changer(l, v);
 }
 void agir(Act a) {
+#ifdef __PROSPERO__
+    if (g_avis_relance) {
+        if (a == A_VALIDER) {   // enregistré, puis le jeu se ferme
+            enregistrer();
+            logf("menu", "setting read at start changed: saved, the game closes to apply it");
+            hote::quitter();
+        } else if (a == A_RETOUR) {   // annulé : ces réglages comme au lancement, puis le menu se ferme
+            for (const Ligne& l : g_lignes)
+                if (l.relance && l.v && g_c.*l.v != g_depart.*l.v) g_c.*l.v = g_depart.*l.v;
+            g_avis_relance = false;
+            enregistrer();
+            g_relache = true;
+            g_ouvert = false;
+        }
+        return;
+    }
+#endif
     const int n = nb_lignes(g_vue);
     int& sel = g_sel[g_vue];
     if (a != A_VALIDER) g_confirme = false;
@@ -1038,6 +1082,25 @@ void dessiner_menu(ui::Ctx& c) {
         invites(c, ImVec2(b.x - bord - iw, y + (h_invites - ih) * 0.5f), v.data(), (int)v.size(), ipx, true);
     }
 
+#ifdef __PROSPERO__
+    // ---- avis : un réglage du prochain lancement a changé (fermer)
+    if (g_avis_relance) {
+        c.d->AddRectFilled(a, b, alpha(kFond, 0.85f), 5 * s);
+        const float aw = std::min(pw - 2 * bord, 640 * s), ah = 190 * s;
+        const ImVec2 aa(std::floor((w - aw) * 0.5f), std::floor((h - ah) * 0.5f)), ab(aa.x + aw, aa.y + ah);
+        ombre(c, aa, ab, 20 * s, 0.9f);
+        c.d->AddRectFilled(aa, ab, kFond, 5 * s);
+        c.d->AddRect(aa, ab, kAmbre, 5 * s, 0, std::max(1.0f, 2 * s));
+        texte_milieu(c, c.f.titre, 22 * s, aa.x + bord, aa.y + 34 * s, kAmbre,
+                     resolution_changee() ? "Cambio de resolución" : "Cambio de ajustes");
+        paragraphe(c, c.f.texte, 17 * s, ImVec2(aa.x + bord, aa.y + 62 * s), kTexte,
+                   "Para que haga efecto, la aplicación se cerrará y debe iniciarse de nuevo.", aw - 2 * bord);
+        const Invite v[2] = {{kValider, "Aceptar y cerrar", T("t_entree")}, {kRetour, "Cancelar", T("t_echap")}};
+        const float ipx = 15 * s, iw = invites(c, ImVec2(0, 0), v, 2, ipx, false);
+        invites(c, ImVec2(ab.x - bord - iw, ab.y - 44 * s), v, 2, ipx, true);
+        return;
+    }
+#endif
     // ---- souris : la ligne sous le curseur est choisie quand il bouge (jamais pendant une attente)
     float mx, my;
     if (hote::souris(&mx, &my) && (std::fabs(mx - g_souris_x) > 1 || std::fabs(my - g_souris_y) > 1)) {

@@ -695,6 +695,24 @@ void settings_init(int argc, char** argv) {
         if (!strcmp(argv[i], "--config")) cfg = argv[i + 1];
     bool explicit_cfg = !cfg.empty();
     if (!explicit_cfg) cfg = dir + "recomp.ini";
+#ifdef __PROSPERO__
+    // PS5 : le dossier du titre (/app0) est en lecture seule ; les réglages vivent dans /data/starfox, où le menu en jeu
+    // peut les écrire. Au premier lancement, copie de celui du titre (show_fps, etc.).
+    if (!explicit_cfg) {
+        const std::string titre = cfg;
+        cfg = "/data/starfox/recomp.ini";
+        if (FILE* t = fopen(cfg.c_str(), "rb")) {
+            fclose(t);
+        } else if (FILE* src = fopen(titre.c_str(), "rb")) {
+            if (FILE* dst = fopen(cfg.c_str(), "wb")) {
+                char b[8192];
+                for (size_t n; (n = fread(b, 1, sizeof b, src)) > 0;) fwrite(b, 1, n, dst);
+                fclose(dst);
+            }
+            fclose(src);
+        }
+    }
+#endif
     g_settings.file = cfg;
     g_file_label = cfg.substr(cfg.find_last_of("\\/") + 1);
     load_file(cfg, !explicit_cfg);
@@ -739,6 +757,13 @@ void settings_init(int argc, char** argv) {
     }
     // ancien « Comme la console » (50 %, scène 3D noire) : 67 %, l'échelle la plus basse qui s'affiche
     if (!g_settings.native_resolution && !g_echelle_donnee) g_settings.render_scale = 67;
+#ifdef __PROSPERO__
+    // PS5 : la résolution choisie (menu en jeu, recomp.ini) est aussi celle du mode de l'écran (sdl_ps5.cpp, lu à
+    // SDL_Init, après ceci) ; « auto » laisse SFX_PS5_DISPLAY (starfox_env.txt), 1920x1080 sinon
+    if (g_settings.resolution >= 2160) setenv("SFX_PS5_DISPLAY", "3840x2160", 1);
+    else if (g_settings.resolution >= 1440) setenv("SFX_PS5_DISPLAY", "2560x1440", 1);
+    else if (g_settings.resolution > 0) setenv("SFX_PS5_DISPLAY", "1920x1080", 1);
+#endif
     const Settings& s = g_settings;
     char res[16];
     char echelle[24];
