@@ -7410,17 +7410,29 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
             uint64_t evt = 0;
             bool propre = false;   // dernier passage : toutes les liaisons étaient retenues
             uint64_t tex[64], sep[64], samp[64];
+            uint64_t ver = 0;      // PS5 : version des liaisons de l'étage (GfxState::lie_ver) à ce passage
         };
         static LieEtage dern[2];
         static const bool sans_saut = getenv("RECOMP_NO_BIND_SKIP") != nullptr;
+        static const bool sans_version = getenv("SFX_PS5_SANS_VERSION") != nullptr;   // SFX_PS5_SANS_VERSION=1 : comparer
+        (void)sans_version;
         for (int si = 0; si < 2; si++) {
             ShaderMod* sm = si == 0 ? vs : fs;
             if (!sm || std::find(sm->banks.begin(), sm->banks.end(), 2) == sm->banks.end()) continue;
             LieEtage& de = dern[si];
             if (!sans_saut && lg.actif && de.propre && de.sm == sm && de.evt == g_lie_evt && de.lg.texpool == lg.texpool &&
                 de.lg.texgen == lg.texgen && de.lg.samppool == lg.samppool && de.lg.sampgen == lg.sampgen &&
-                de.lg.tampon == lg.tampon && lg.tampon == lie_tampon() && !memcmp(de.tex, s.tex[si], sizeof de.tex) &&
-                !memcmp(de.sep, s.septex[si], sizeof de.sep) && !memcmp(de.samp, s.sepsamp[si], sizeof de.samp)) {
+                de.lg.tampon == lg.tampon && lg.tampon == lie_tampon() &&
+#ifdef __PROSPERO__
+                // PS5 : même version des liaisons de l'étage = tableaux inchangés (sans comparer 1,5 Ko)
+                (de.ver && de.ver == s.lie_ver[si] && !sans_version ||
+#endif
+                 (!memcmp(de.tex, s.tex[si], sizeof de.tex) &&
+                  !memcmp(de.sep, s.septex[si], sizeof de.sep) && !memcmp(de.samp, s.sepsamp[si], sizeof de.samp))
+#ifdef __PROSPERO__
+                )
+#endif
+                ) {
                 g_lie_etages++;
                 continue;
             }
@@ -7441,6 +7453,7 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
             memcpy(de.tex, s.tex[si], sizeof de.tex);
             memcpy(de.sep, s.septex[si], sizeof de.sep);
             memcpy(de.samp, s.sepsamp[si], sizeof de.samp);
+            de.ver = s.lie_ver[si];
         }
         static const bool sonde = getenv("RECOMP_DLSS_PROBE") != nullptr;   // entrées de taa_resolve (dlss_sonde)
         if (sonde && fs && fs->hash == "7d70390948abb483" && g.cur_frame % 60 == 0) dlss_sonde(s, rts, nrt);
@@ -7738,6 +7751,7 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
         VkDescriptorBufferInfo infos[NBQ];
         uint64_t b2_gen = 0, b2_off = 0;   // dernier bloc de banque 2 écrit dans l'anneau, et ses sources
         uint64_t b2_tex[32], b2_img[8], b2_sep[64], b2_samp[32];
+        uint64_t b2_ver = 0;               // PS5 : version des liaisons de l'étage (GfxState::lie_ver) du bloc écrit
         uint64_t p_gen = 0, p_off = 0;     // dernier bloc de banque 0x18
         uint32_t p_wh[2];
         int32_t p_vp[4];
@@ -7772,11 +7786,17 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
                 // principal tombe sur une texture du bon type — carte d'ombre D16 pour la comparaison,
                 // tableaux 2D, volumes 3D — et sur un échantillonneur lié, ss10-12)
                 constexpr uint32_t SZ = 0x680;
-                const bool meme = !sans_cache && !surveille && ce.b2_gen == g_banques_gen &&
-                                  !memcmp(ce.b2_tex, s.tex[nvst], sizeof ce.b2_tex) &&
+#ifdef __PROSPERO__
+                static const bool sans_version_b2 = getenv("SFX_PS5_SANS_VERSION") != nullptr;
+                const bool meme_ver = !sans_version_b2 && ce.b2_ver && ce.b2_ver == s.lie_ver[nvst];
+#else
+                const bool meme_ver = false;
+#endif
+                const bool meme = !sans_cache && !surveille && ce.b2_gen == g_banques_gen && (meme_ver ||
+                                  (!memcmp(ce.b2_tex, s.tex[nvst], sizeof ce.b2_tex) &&
                                   !memcmp(ce.b2_img, s.img[nvst], sizeof ce.b2_img) &&
                                   !memcmp(ce.b2_sep, s.septex[nvst], sizeof ce.b2_sep) &&
-                                  !memcmp(ce.b2_samp, s.sepsamp[nvst], sizeof ce.b2_samp);
+                                  !memcmp(ce.b2_samp, s.sepsamp[nvst], sizeof ce.b2_samp)));
                 uint64_t off = ce.b2_off;
                 if (!meme) {
                     off = ring_take(SZ);
@@ -7791,6 +7811,7 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
                     memcpy(ce.b2_sep, s.septex[nvst], sizeof ce.b2_sep);
                     memcpy(ce.b2_samp, s.sepsamp[nvst], sizeof ce.b2_samp);
                     ce.b2_gen = g_banques_gen, ce.b2_off = off;
+                    ce.b2_ver = s.lie_ver[nvst];
                 }
                 bi = {g.ring, off, SZ};
                 if (surveille && nvst == 1) watch_ring = off;   // relu après le dessin
@@ -8085,7 +8106,11 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
     if (serial) end_render();
     g.frame_draws++;
     g.cb_draws++;
+#ifdef __PROSPERO__
+    if (g.last_label != prog.label) g.last_label = prog.label;   // (copie d'une chaîne à chaque dessin : seulement au changement)
+#else
     g.last_label = prog.label;
+#endif
     if (sync_each()) flush_locked("isolated draw");
     else if (!soumettre_morceau()) borner_transit();
     dtm.mark();   // 5 : sommets, état dynamique, dessin

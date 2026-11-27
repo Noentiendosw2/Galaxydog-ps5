@@ -206,6 +206,34 @@ std::string ops_resume(double images, bool garder) {   // les 6 plus lourds, ms 
     return o;
 }
 #endif
+// mem_valid des compteurs (ReportCounter / ReportValue, ≈ 200 à 300 par image dans Corneria) : sur la PS5, les pages
+// déjà trouvées valides sont retenues (8 pages de 4 Ko) tant qu'aucune mémoire n'a été désengagée (g_mem_gen) ;
+// mem_valid prend sinon un verrou partagé avec les fils du jeu à chaque compteur. SFX_PS5_COMPTEURS=1 : comme avant.
+}  // namespace nvn
+extern std::atomic<uint64_t> g_mem_gen;   // memory.cpp
+namespace nvn {
+bool compteur_valide(uint64_t addr, uint64_t n) {
+#ifdef __PROSPERO__
+    static const bool sans = getenv("SFX_PS5_COMPTEURS") != nullptr;
+    if (sans) return mem_valid(addr, n);
+    static uint64_t pages[8] = {}, gen = 0;
+    static unsigned suivant = 0;
+    const uint64_t pa = addr >> 12, pb = (addr + n - 1) >> 12;
+    const uint64_t gm = g_mem_gen.load(std::memory_order_acquire);
+    if (gen != gm) {
+        gen = gm;
+        for (auto& p : pages) p = 0;
+    }
+    if (pa == pb)
+        for (uint64_t p : pages)
+            if (p == pa + 1) return true;
+    if (!mem_valid(addr, n)) return false;
+    if (pa == pb) pages[suivant++ % 8] = pa + 1;
+    return true;
+#else
+    return mem_valid(addr, n);
+#endif
+}
 void nvn_execute(const std::vector<Op>& ops) {
     auto t_exec = std::chrono::steady_clock::now();
     struct Acc { std::chrono::steady_clock::time_point t; ~Acc() {
@@ -337,27 +365,31 @@ void nvn_execute(const std::vector<Op>& ops) {
                 s.ssbo[a[0]][a[1] + k] = {((const uint64_t*)o.blob.data())[2 * k], ((const uint64_t*)o.blob.data())[2 * k + 1]};
             break;
         case OpType::Texture:
-            if (a[0] < 6 && a[1] < 64) s.tex[a[0]][a[1]] = a[2];
+            if (a[0] < 6 && a[1] < 64) s.tex[a[0]][a[1]] = a[2], s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::Textures:
             for (uint64_t k = 0; k < a[2] && a[0] < 6 && a[1] + k < 64 && 8 * (k + 1) <= o.blob.size(); k++)
                 s.tex[a[0]][a[1] + k] = ((const uint64_t*)o.blob.data())[k];
+            if (a[0] < 6) s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::Image:
-            if (a[0] < 6 && a[1] < 64) s.img[a[0]][a[1]] = a[2];
+            if (a[0] < 6 && a[1] < 64) s.img[a[0]][a[1]] = a[2], s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::TexturePool: s.texpool = a[0]; break;
         case OpType::SepTextures:   // (étage, premier, nombre) + poignées
             for (uint64_t k = 0; k < a[2] && a[0] < 6 && a[1] + k < 64 && 8 * (k + 1) <= o.blob.size(); k++)
                 s.septex[a[0]][a[1] + k] = ((const uint64_t*)o.blob.data())[k];
+            if (a[0] < 6) s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::SepSamplers:
             for (uint64_t k = 0; k < a[2] && a[0] < 6 && a[1] + k < 64 && 8 * (k + 1) <= o.blob.size(); k++)
                 s.sepsamp[a[0]][a[1] + k] = ((const uint64_t*)o.blob.data())[k];
+            if (a[0] < 6) s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::Images:   // (étage, premier, nombre) + poignées
             for (uint64_t k = 0; k < a[2] && a[0] < 6 && a[1] + k < 64 && 8 * (k + 1) <= o.blob.size(); k++)
                 s.img[a[0]][a[1] + k] = ((const uint64_t*)o.blob.data())[k];
+            if (a[0] < 6) s.lie_ver[a[0]] = ++g_lie_seq;
             break;
         case OpType::Dispatch: vkr::dispatch(s, (uint32_t)a[0], (uint32_t)a[1], (uint32_t)a[2]); break;
         case OpType::StencilRef: s.stencil_ref = (uint32_t)a[1]; break;
@@ -433,13 +465,13 @@ void nvn_execute(const std::vector<Op>& ops) {
                 HLOG("ts", "  ReportCounter type %llu → %llx at %.3f ms", (unsigned long long)a[0],
                      (unsigned long long)a[1], gpu_ns() / 1e6);
         }
-            if (a[1] && mem_valid(a[1], 16)) {
+            if (a[1] && compteur_valide(a[1], 16)) {
                 ((uint64_t*)a[1])[0] = 0;
                 ((uint64_t*)a[1])[1] = gpu_ns();
             }
             break;
         case OpType::ReportValue:     // (adresse, valeur 32 bits)
-            if (a[0] && mem_valid(a[0], 4)) *(uint32_t*)a[0] = (uint32_t)a[1];
+            if (a[0] && compteur_valide(a[0], 4)) *(uint32_t*)a[0] = (uint32_t)a[1];
             break;
         case OpType::CopyBufferToTexture:   // (src, dst, dstView, region, flags) ; région dans le blob
         case OpType::ClearTexture: {         // (dst, dstView, region, color, mask) ; région + couleur dans le blob

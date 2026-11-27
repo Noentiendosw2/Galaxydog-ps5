@@ -79,6 +79,7 @@ struct SampPool {
 // état graphique courant (suivi par nvn_exec.cpp, lu par le moteur de rendu)
 struct Range { uint64_t addr = 0, size = 0; };
 
+inline uint64_t g_lie_seq = 0;   // compteur des versions de liaisons (fil d'exécution des commandes)
 struct GfxState {
     uint64_t rt[8] = {}, rt_view[8] = {}, depth = 0, depth_view = 0;
     uint32_t rt_level[8] = {}, rt_layer[8] = {}, depth_level = 0, depth_layer = 0;   // vues des cibles (enregistrement)
@@ -97,6 +98,10 @@ struct GfxState {
     Range ubo[6][32], ssbo[6][32];
     uint64_t tex[6][64] = {}, img[6][64] = {};
     uint64_t septex[6][64] = {}, sepsamp[6][64] = {};   // poignées séparées (texture : id ; échantillonneur : id << 20)
+    // version des tableaux tex / img / septex / sepsamp d'un étage : change à chaque écriture (g_lie_seq), jamais
+    // deux fois la même ; égale à celle d'un dessin précédent, ces tableaux n'ont pas été touchés depuis (PS5 : évite
+    // de les recomparer, ≈ 5 Ko par dessin)
+    uint64_t lie_ver[6] = {};
     uint64_t texpool = 0, samppool = 0;
     uint32_t stencil_ref = 0, stencil_vmask = 0xff, stencil_wmask = 0xff;
     float blend_color[4] = {0, 0, 0, 0};
