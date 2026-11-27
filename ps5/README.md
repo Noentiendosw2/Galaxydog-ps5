@@ -27,47 +27,51 @@ copiar archivos a la consola (USB, `ftpsrv` u otro).
 
 **En el PC:**
 - Tu copia de Star Fox (Nintendo Switch 2) con la actualización **2.0.0**, en formato `.nup`.
-- Windows 10/11 con **WSL2** (Ubuntu 24.04), o Linux x86-64 (Ubuntu 24.04 recomendado).
-- 16 GB de RAM y unos 60 GB libres (40 para el builder, el resto para el paso 1).
-- El [SpaceAnimalsRecomp oficial](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases) 1.2.0.
+- Windows 10/11 de 64 bits, unos **12 GB libres** y, mejor, 16 GB de memoria (con menos funciona, más lento).
+- El [SpaceAnimalsRecomp oficial](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases) 1.2.0 para Windows.
+- **Galaxydog-PS5-Builder** (el `.zip` de la página *Releases* de este repositorio). No hay que instalar nada más:
+  trae su propio Python, su compilador y todo lo de la PS5 ya preparado.
 
 ## Paso 1 — arma el juego para PC con el lanzador oficial
 
 Descarga el SpaceAnimalsRecomp oficial, ábrelo y arma el juego con tu copia ("RECOMPILAR EL JUEGO"), como indica su
-propio README. Tarda 20 a 35 minutos. Cuando diga *Play*, ábrelo una vez y ciérralo.
+propio README. Tarda 20 a 35 minutos. Cuando diga *Play*, **ábrelo una vez y ciérralo** (al abrirse crea los últimos
+shaders).
 
 Este paso verifica tu copia y traduce los shaders del juego; el builder los toma de esa carpeta.
 
-## Paso 2 — el builder para PS5
+## Paso 2 — Galaxydog-PS5-Builder.exe
 
-En Ubuntu (o en la terminal de WSL):
+1. Descomprime el `.zip` **completo** en una carpeta (por ejemplo `C:\Galaxydog`). No lo abras desde adentro del `.zip`.
+2. Abre **`Galaxydog-PS5-Builder.exe`**. Se abre una ventana negra que va contando cada paso.
+3. Elige tu copia (`.nup`) en la ventana que aparece. El builder busca solo la carpeta del SpaceAnimalsRecomp oficial
+   (Descargas, Escritorio, Documentos, la raíz de los discos); si no la encuentra, te la pide.
+4. Espera. La primera vez tarda entre **20 y 90 minutos** según el PC (23 min en uno de 12 núcleos y 32 GB): verifica tu copia, traduce el código del juego,
+   lo compila para la PS5, arma el `eboot.bin` y la carpeta del título.
+5. Al final queda la carpeta **`SFRC00002`** junto al `.exe` (y se abre el Explorador ahí).
 
-```bash
-git clone -b ps5 https://github.com/<este-repositorio>.git starfox-ps5
-cd starfox-ps5
-sudo bash ps5/builder/construir.sh --instalar-paquetes        # una vez
-bash ps5/builder/construir.sh \
-    --copia "/mnt/c/Users/<tú>/Downloads/Star Fox [0400E88025B1A000].nup" \
-    --oficial "/mnt/c/Users/<tú>/Downloads/SpaceAnimalsRecomp-1.2.0"
+Si algo falla, el mensaje dice qué pasó y dónde está el detalle (`trabajo\logs`). Corrígelo y vuelve a abrir el `.exe`:
+los pasos ya hechos se saltan. Cuando tengas tu `SFRC00002` puedes borrar la carpeta `trabajo` (unos 7 GB).
+
+Sin ventana, desde una terminal:
+
+```powershell
+.\Galaxydog-PS5-Builder.exe --copia "C:\ruta\Star Fox [0400E88025B1A000].nup" --oficial "C:\ruta\SpaceAnimalsRecomp-1.2.0"
 ```
-
-(En WSL, `C:\` es `/mnt/c/`. Clona el repositorio **dentro** de Linux, por ejemplo en tu carpeta de inicio: compilar
-sobre `/mnt/c` es varias veces más lento.)
-
-La primera vez tarda entre 1 y 2 horas: descarga y prepara las herramientas de PS5 (siempre en las mismas versiones),
-traduce el código del juego y lo compila para la consola. Si algo falla, corrige lo que diga el mensaje y vuelve a
-correr el mismo comando: los pasos ya hechos se saltan.
-
-Al final queda la carpeta **`salida/SFRC00002`**.
 
 ## Paso 3 — a la PS5
 
 1. Copia la carpeta **`SFRC00002`** completa a donde ShadowMount detecte tus juegos.
 2. Copia tu copia del juego (`.nup`) a **`/data/starfox/`** (cualquier nombre que termine en `.nup`).
-3. Carga los payloads y abre *StarFox Remake PS5*.
+3. Carga los payloads y abre *StarFox Remake PS5*. La primera vez prepara los gráficos: 2 a 3 minutos, con una barra
+   de avance. Después abre en segundos.
 
 Si al abrir la consola dice "Ocurrió un error" justo después de copiar archivos nuevos, reiníciala: ShadowMount no
 volvió a montar la carpeta.
+
+**La carpeta `SFRC00002` es solo para tu consola.** Lleva el código traducido del juego, sus imágenes y sus shaders,
+sacados de tu copia: no se comparte, ni siquiera con alguien que tenga su propia copia. Para eso está el builder: cada
+uno arma la suya.
 
 ## Menú del juego
 
@@ -77,8 +81,8 @@ reiniciar el juego avisan antes de cerrarlo. Tus ajustes se guardan en `/data/st
 ## Personalización: tu ícono, tu fondo y tu música
 
 Por defecto el título usa un arte y una música genéricos, hechos para este proyecto. Si tu copia trae el ícono oficial
-en sus metadatos, el builder lo usa como ícono. Para poner los tuyos, deja tus archivos en **`ps5/personalizar/`** (u
-otra carpeta con `--personalizar`) y vuelve a correr el builder:
+en sus metadatos, el builder lo usa como ícono. Para poner los tuyos, deja tus archivos en la carpeta **`personalizar`** que está junto a
+`Galaxydog-PS5-Builder.exe` y vuelve a abrir el `.exe` (el resto ya está hecho: tarda unos minutos):
 
 | Archivo | Qué es | Formato |
 |---|---|---|
@@ -98,6 +102,18 @@ a este repositorio.
 
 `starfox_env.txt` (en la carpeta del título, o copiado a `/data/starfox/`) admite ajustes de diagnóstico; están
 explicados dentro del archivo. Lo normal es no necesitar ninguno.
+
+## En Linux (o WSL), sin el .exe
+
+`ps5/builder/construir.sh` hace lo mismo en Linux x86-64 (Ubuntu 24.04): descarga y compila todas las herramientas
+de la PS5 en versiones fijas (la primera vez, 1 a 2 horas). `bash ps5/builder/construir.sh --help` explica sus
+opciones; `--solo-kit` arma, sin ninguna copia del juego, el kit que lleva el `.exe`
+(`ps5/builder/windows/empaquetar.py` hace el `.zip`).
+
+## Documentación técnica
+
+- [docs/ps5/HISTORIA.md](../docs/ps5/HISTORIA.md): todas las pruebas en la consola, qué funcionó y qué no, el rendimiento.
+- [docs/ps5/GUIA_PORTEAR.md](../docs/ps5/GUIA_PORTEAR.md): cómo está armado el port y cómo portar otro juego.
 
 ## Créditos y licencias
 

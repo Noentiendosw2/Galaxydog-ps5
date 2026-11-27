@@ -119,8 +119,8 @@ def este_pc(jobs):
     if not jobs:
         jobs = max(1, min(nucleos, int(libre / (2.5 * GB))))
     disco = shutil.disk_usage(RAIZ).free
-    if disco < 20 * GB:
-        raise Falla(f"hay {disco / GB:.0f} GB libres en este disco: hacen falta unos 20 (mueve la carpeta del builder a "
+    if disco < 12 * GB:
+        raise Falla(f"hay {disco / GB:.0f} GB libres en este disco: hacen falta unos 12 (mueve la carpeta del builder a "
                     "otro disco o libera espacio)")
     try:
         RAIZ.encode("mbcs", errors="strict")
@@ -301,6 +301,7 @@ def compilar(info, lotes, jobs):
         return [os.path.join(obj, os.path.basename(os.path.dirname(f)), os.path.splitext(os.path.basename(f))[0] + ".o") for f in lotes]
     os.makedirs(os.path.join(LOGS, "compilacion"), exist_ok=True)
     t0, hechos, fallas, cerrojo = time.time(), [0], [], threading.Lock()
+    total = sum(t[0] for t in trabajos)
 
     def uno(t):
         _, fuente, o, b = t
@@ -319,10 +320,12 @@ def compilar(info, lotes, jobs):
             else:
                 os.replace(o + ".tmp", o)
             hechos[0] += 1
+            hechos.append(t[0])
             n = hechos[0]
             if n % 25 == 0 or n == len(trabajos):
-                pasado = time.time() - t0
-                resta = pasado / n * (len(trabajos) - n)
+                # (por bytes de C++: los grandes van primero y tardan más)
+                pasado, bytes_hechos = time.time() - t0, sum(hechos[1:])
+                resta = pasado / bytes_hechos * (total - bytes_hechos)
                 nota(f"{listos + n}/{len(lotes)} ({100 * (listos + n) // len(lotes)} %), faltan ~{resta / 60:.0f} min")
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(uno, trabajos))

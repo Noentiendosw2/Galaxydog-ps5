@@ -43,14 +43,14 @@ ANTES (una sola vez)
   - El SpaceAnimalsRecomp oficial 1.2.0 para Windows (https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases):
     ábrelo, arma el juego con tu copia ("RECOMPILAR EL JUEGO", 20 a 35 min), ábrelo una vez y ciérralo.
     De esa carpeta el builder toma los shaders ya traducidos.
-  - Unos 20 GB libres en el disco y, mejor, 16 GB de memoria.
+  - Unos 12 GB libres en el disco y, mejor, 16 GB de memoria.
 
 PASOS
   1. Descomprime este .zip completo en una carpeta (por ejemplo C:\\Galaxydog).
   2. Abre Galaxydog-PS5-Builder.exe.
   3. Elige tu copia (.nup) en la ventana. El builder busca solo la carpeta del SpaceAnimalsRecomp oficial; si no la
      encuentra, te la pide.
-  4. Espera: la primera vez tarda entre 40 y 90 minutos. Si algo falla, lee el mensaje, corrígelo y vuelve a abrir
+  4. Espera: la primera vez tarda entre 20 y 90 minutos, según el PC. Si algo falla, lee el mensaje, corrígelo y vuelve a abrir
      el .exe: los pasos ya hechos se saltan.
   5. Al final queda la carpeta SFRC00002 junto al .exe.
 
@@ -68,7 +68,7 @@ IMPORTANTE
   La carpeta SFRC00002 contiene código y datos de TU copia del juego: es solo para tu consola. No la compartas, no la
   subas, no la distribuyas. Este builder no contiene ningún archivo del juego. Star Fox es (c) Nintendo; proyecto de
   fans sin relación con Nintendo ni Sony.
-  Lo intermedio queda en la carpeta trabajo\\ (unos 15 GB): puedes borrarla cuando tengas tu SFRC00002.
+  Lo intermedio queda en la carpeta trabajo\\ (unos 7 GB): puedes borrarla cuando tengas tu SFRC00002.
   Sin ventana: Galaxydog-PS5-Builder.exe --copia "<tu copia>.nup" [--oficial "<carpeta>"] [--salida "<carpeta>"]
 
 Licencia GPL-3.0 (LICENSE). Créditos: SpaceAnimalsRecomp (SerenityG4K y colaboradores), PS5_Vulkan / PS5_Mesa /
