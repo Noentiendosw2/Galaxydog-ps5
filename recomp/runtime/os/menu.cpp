@@ -1211,16 +1211,16 @@ struct TextePrepa { const char* titre; const char* corps; };
 TextePrepa texte_preparation() {
     const std::string l = language_code();
     if (l.compare(0, 2, "es") == 0)
-        return {"Preparando los gráficos", "Relax, es solo esta primera vez: la próxima vez el juego iniciará de inmediato."};
+        return {"Preparando los gráficos", "Relax, es solo esta primera vez (2 a 3 minutos). La próxima vez el juego iniciará rápidamente."};
     if (l.compare(0, 2, "fr") == 0)
-        return {"Préparation des graphismes", "Relax, cela n'arrive que la première fois : la prochaine fois, le jeu démarrera tout de suite."};
+        return {"Préparation des graphismes", "Relax, cela n'arrive que la première fois (2 à 3 minutes). La prochaine fois, le jeu démarrera rapidement."};
     if (l.compare(0, 2, "pt") == 0)
-        return {"Preparando os gráficos", "Relax, é só desta primeira vez: da próxima vez o jogo iniciará imediatamente."};
+        return {"Preparando os gráficos", "Relax, é só desta primeira vez (2 a 3 minutos). Da próxima vez o jogo iniciará rapidamente."};
     if (l.compare(0, 2, "it") == 0)
-        return {"Preparazione della grafica", "Relax, succede solo la prima volta: la prossima volta il gioco partirà subito."};
+        return {"Preparazione della grafica", "Relax, succede solo la prima volta (da 2 a 3 minuti). La prossima volta il gioco partirà rapidamente."};
     if (l.compare(0, 2, "de") == 0)
-        return {"Grafik wird vorbereitet", "Relax, das passiert nur beim ersten Mal: beim nächsten Mal startet das Spiel sofort."};
-    return {"Preparing the graphics", "Relax, this only happens the first time: next time the game will start right away."};
+        return {"Grafik wird vorbereitet", "Relax, das passiert nur beim ersten Mal (2 bis 3 Minuten). Beim nächsten Mal startet das Spiel schnell."};
+    return {"Preparing the graphics", "Relax, this only happens the first time (2 to 3 minutes). Next time the game will start quickly."};
 }
 void dessiner_preparation(ui::Ctx& c, int pct) {
     using namespace ui;
