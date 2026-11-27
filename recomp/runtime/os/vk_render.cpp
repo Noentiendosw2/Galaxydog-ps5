@@ -4502,6 +4502,35 @@ void bind_tex_c(uint32_t tid, const LieGens& l, const ShaderMod& sm, uint32_t ma
             g_lie_evites++;
             return;
         }
+#ifdef __PROSPERO__
+        // PS5 (2026-11-27) : liaison retenue à une image précédente, même pool, même génération, aucune image détruite
+        // depuis (même g_lie_raz), entrée pas tombée (tex_write) : seul le contrôle par image affichée reste à faire,
+        // dernière utilisation et flush_recheck, sur l'image retenue. La liaison complète (verrou, recherches du
+        // descripteur et de l'image, comparaison des types par nom, vues) ne se refait que si ce contrôle demande un
+        // renvoi (initialized = false). Mesuré au 12e essai : l'étape « textures » des dessins coûtait 3 à 4 ms par
+        // image dans Corneria, même à 500 dessins, chaque texture affichée se reliant en entier à chaque image.
+        // SFX_PS5_LIE_COMPLETE=1 : comme avant.
+        static const bool complete = getenv("SFX_PS5_LIE_COMPLETE") != nullptr;
+        Image* im0 = nullptr;
+        bool leger = !complete;
+        for (uint32_t k = 0; k < 7 && leger; k++)
+            if (mask >> k & 1) {
+                const LieTex& e = g_lie_tex[tid * 8 + k];
+                leger = e.tampon && (e.tampon & 0xffff) == (l.tampon & 0xffff) && e.pool == l.texpool &&
+                        e.gen == l.texgen && e.im && e.im->initialized && (!im0 || e.im == im0);
+                im0 = e.im;
+            }
+        if (leger && im0) {
+            im0->last_use = g.cur_frame;
+            flush_recheck(*im0);
+            if (im0->initialized) {
+                for (uint32_t k = 0; k < 7; k++)
+                    if (mask >> k & 1) g_lie_tex[tid * 8 + k].tampon = l.tampon;
+                g_lie_evites++;
+                return;
+            }
+        }
+#endif
     }
     g_lie_faits++;
     Image* im = bind_tex_id(tid, l.texpool, sm.tex, handle);
@@ -4518,6 +4547,17 @@ void bind_samp_c(uint32_t sid, const LieGens& l) {
             g_lie_evites++;
             return;
         }
+#ifdef __PROSPERO__
+        // PS5 : un échantillonneur n'a rien à contrôler par image : retenu d'une image à l'autre (même pool, même
+        // génération, entrée pas tombée, aucune image détruite)
+        static const bool complete = getenv("SFX_PS5_LIE_COMPLETE") != nullptr;
+        if (!complete && e.tampon && (e.tampon & 0xffff) == (l.tampon & 0xffff) && e.pool == l.samppool &&
+            e.gen == l.sampgen) {
+            g_lie_samp[sid].tampon = l.tampon;
+            g_lie_evites++;
+            return;
+        }
+#endif
     }
     g_lie_faits++;
     bind_samp_id(sid, l.samppool);
