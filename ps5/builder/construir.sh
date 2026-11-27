@@ -12,6 +12,8 @@
 #   --trabajo DIR        herramientas y archivos intermedios (por defecto: ~/.cache/starfox-ps5)
 #   -j N                 compilaciones a la vez (por defecto: según núcleos y memoria)
 #   --instalar-paquetes  (con sudo) instala los paquetes de Ubuntu que hacen falta y termina
+#   --solo-kit DIR       sin copia del juego: herramientas y runtime, y el kit del builder de Windows en DIR
+#                        (ps5/builder/hacer_kit.py; lo usa ps5/builder/windows/empaquetar.py)
 #
 # Corre en Linux x86-64 (Ubuntu 24.04 recomendado), también en WSL2 de Windows. Necesita ~40 GB libres y 16 GB de RAM.
 # Cada paso se salta si ya está hecho: si algo falla, se corrige y se vuelve a correr el mismo comando.
@@ -30,7 +32,7 @@ VK_HEADERS=v1.4.345 SPIRV_HEADERS=vulkan-sdk-1.4.341.0 SDL_REL=3.4.20
 PYTHON_PACKAGES=(meson ninja mako pyyaml packaging zstandard lz4 capstone numpy pillow)
 APT_PACKAGES="git curl wget unzip xz-utils rsync make cmake nasm pkg-config bison flex file ca-certificates python3 \
 python3-venv clang lld llvm llvm-dev libclang-rt-18-dev libclang-dev libclang-cpp-dev libclc-18-dev \
-libllvmspirvlib-18-dev spirv-tools glslang-tools zlib1g-dev libzstd-dev g++ ffmpeg"
+libllvmspirvlib-18-dev spirv-tools glslang-tools zlib1g-dev libzstd-dev g++ ffmpeg \np7zip-full g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix"
 # Funciones gigantes que clang 18 compila mal o no compila en -O2: se dejan sin optimizar (solo ellas)
 OPTNONE=("main_00771_0000:f_110f3a6200" "main_00830_0000:f_110fc18c80")
 NLOTES_MIN=900
@@ -40,7 +42,7 @@ step() { printf '\n==> %s\n' "$*"; }
 note() { printf '    %s\n' "$*"; }
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-copia= oficial= salida=$PWD/salida personalizar=$repo/ps5/personalizar trabajo=$HOME/.cache/starfox-ps5 jobs=
+solo_kit= copia= oficial= salida=$PWD/salida personalizar=$repo/ps5/personalizar trabajo=$HOME/.cache/starfox-ps5 jobs=
 while (( $# )); do
     case $1 in
         --copia) copia=$2; shift ;;
@@ -49,6 +51,7 @@ while (( $# )); do
         --personalizar) personalizar=$2; shift ;;
         --trabajo) trabajo=$2; shift ;;
         -j) jobs=$2; shift ;;
+        --solo-kit) solo_kit=$(realpath -m "$2"); shift ;;
         --instalar-paquetes)
             command -v apt-get > /dev/null || die "--instalar-paquetes es para Ubuntu/Debian"
             apt-get update
@@ -60,9 +63,11 @@ while (( $# )); do
     esac
     shift
 done
-[[ -n $copia && -f $copia ]] || die "falta --copia (tu copia .nup): '${copia}'"
-[[ -n $oficial && -d $oficial ]] || die "falta --oficial (la carpeta del SpaceAnimalsRecomp oficial donde armaste el juego)"
-copia=$(realpath "$copia") oficial=$(realpath "$oficial")
+if [[ -z $solo_kit ]]; then
+    [[ -n $copia && -f $copia ]] || die "falta --copia (tu copia .nup): '${copia}'"
+    [[ -n $oficial && -d $oficial ]] || die "falta --oficial (la carpeta del SpaceAnimalsRecomp oficial donde armaste el juego)"
+    copia=$(realpath "$copia") oficial=$(realpath "$oficial")
+fi
 mkdir -p "$trabajo/logs" "$salida"
 salida=$(realpath "$salida") trabajo=$(realpath "$trabajo")
 logs=$trabajo/logs
@@ -178,8 +183,9 @@ note "herramientas listas"
 cxx() { PS5_PAYLOAD_SDK="$sdk" sh "$vulkan/tooling/prospero-clang18" "$@"; }
 
 # ------------------------------------------------------------------------------------------------ 3. código del juego
-step "3/6 tu copia y el código del juego (con el recompilador de este repositorio)"
 cd "$repo"
+if [[ -z $solo_kit ]]; then
+step "3/6 tu copia y el código del juego (con el recompilador de este repositorio)"
 # el Python y el compilador de este sistema (venv del paso 1), no la carpeta outils/ de los paquetes del PC
 export RECOMP_OUTILS_DU_PC=1
 "$python" -X utf8 -u recomp/launcher/preparer.py --copie "$copia" --etapes verifier,extraire,images > "$logs/preparer.log" 2>&1 ||
@@ -194,6 +200,7 @@ if (( nlotes < NLOTES_MIN )) || [[ ! -f recomp/build/full/manifest.txt ]]; then
 fi
 (( nlotes >= NLOTES_MIN )) || die "solo $nlotes archivos de C++ (se esperan más de $NLOTES_MIN)"
 note "$nlotes archivos de C++"
+fi
 
 # ------------------------------------------------------------------------------------------------ 4. compilación
 step "4/6 compilación para PS5 (la primera vez: 25 a 60 min)"
@@ -225,6 +232,11 @@ export -f compilar
     tee "$logs/compilacion-runtime.txt" || true   # (un fallo se informa abajo, con su mensaje)
 grep -q FALLA "$logs/compilacion-runtime.txt" && die "el runtime no compiló (ver arriba)"
 note "runtime: $(ls "$obj"/runtime/*.o | wc -l) objetos"
+if [[ -n $solo_kit ]]; then
+    step "kit del builder de Windows"
+    "$python" "$repo/ps5/builder/hacer_kit.py" --trabajo "$trabajo" --salida "$solo_kit"
+    exit 0
+fi
 # lotes con una función gigante: copia de la fuente con esa función en optnone
 for e in "${OPTNONE[@]}"; do
     lote=${e%%:*} fn=${e##*:} m=${lote%%_*}
