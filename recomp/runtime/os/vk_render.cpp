@@ -1400,16 +1400,41 @@ PoolBuf* import_range(uint64_t base, uint64_t size, const nvn::Pool& found) {
 // Import qui couvre [addr, addr + size) parmi ceux qui existent (nullptr : aucun). Les derniers trouvés d'abord : les
 // dessins d'une image reprennent les mêmes tampons.
 PoolBuf* import_existant(uint64_t addr, uint64_t size) {
+#ifdef __PROSPERO__
+    // PS5 (2026-11-27) : table par mégaoctet d'adresse (1 024 cases) de l'import trouvé, valable tant que la liste des
+    // imports ne change pas (pools_gen). Mesuré au 15e essai : ~20 000 tampons uniformes cherchés par image dans
+    // Corneria (5 par dessin, sur plusieurs pools), 1,25 ms ; les quatre derniers trouvés (pools_mru) ne suffisaient
+    // pas et la liste entière était parcourue. Sert aussi aux tampons de sommets et d'index.
+    struct Case { uint64_t gen = 0, mo = 0; size_t i = 0; };
+    static Case table[1024];
+    static const bool sans_table = getenv("SFX_PS5_POOL_SCAN") != nullptr;   // SFX_PS5_POOL_SCAN=1 : comme avant
+    const uint64_t mo = addr >> 20;
+    Case& c = table[mo & 1023];
+    if (!sans_table && c.gen == g.pools_gen && c.mo == mo && c.i < g.pools.size()) {
+        PoolBuf& p = g.pools[c.i];
+        if (addr >= p.base && addr + size <= p.base + p.size) return &p;
+    }
+    auto noter = [&](size_t i) {
+        if (!sans_table) c.gen = g.pools_gen, c.mo = mo, c.i = i;
+    };
+#endif
     if (g.pools_mru_gen != g.pools_gen) {
         g.pools_mru_gen = g.pools_gen;
         for (size_t& m : g.pools_mru) m = SIZE_MAX;
     }
     for (size_t m : g.pools_mru)
-        if (m < g.pools.size() && addr >= g.pools[m].base && addr + size <= g.pools[m].base + g.pools[m].size)
+        if (m < g.pools.size() && addr >= g.pools[m].base && addr + size <= g.pools[m].base + g.pools[m].size) {
+#ifdef __PROSPERO__
+            noter(m);
+#endif
             return &g.pools[m];
+        }
     for (size_t i = 0; i < g.pools.size(); i++)
         if (addr >= g.pools[i].base && addr + size <= g.pools[i].base + g.pools[i].size) {
             g.pools_mru[g.pools_mru_n++ % 4] = i;
+#ifdef __PROSPERO__
+            noter(i);
+#endif
             return &g.pools[i];
         }
     return nullptr;
