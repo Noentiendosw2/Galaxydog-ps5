@@ -180,6 +180,8 @@ cxx() { PS5_PAYLOAD_SDK="$sdk" sh "$vulkan/tooling/prospero-clang18" "$@"; }
 # ------------------------------------------------------------------------------------------------ 3. código del juego
 step "3/6 tu copia y el código del juego (con el recompilador de este repositorio)"
 cd "$repo"
+# el Python y el compilador de este sistema (venv del paso 1), no la carpeta outils/ de los paquetes del PC
+export RECOMP_OUTILS_DU_PC=1
 "$python" -X utf8 -u recomp/launcher/preparer.py --copie "$copia" --etapes verifier,extraire,images > "$logs/preparer.log" 2>&1 ||
     { grep -E '@erreur|Error|error' "$logs/preparer.log" | tail -5 >&2; die "tu copia no pasó la verificación o la extracción: $logs/preparer.log"; }
 note "copia verificada: Star Fox, actualización 2.0.0"
