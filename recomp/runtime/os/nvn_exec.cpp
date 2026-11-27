@@ -183,6 +183,7 @@ void perf_report_ops() {
 // PS5 : temps de traduction par type d'opération, sur le compteur du processeur (horloge_ps5.cpp) : la mesure par seconde
 // de nvn_gpu.cpp en donne les plus lourds dans les secondes lentes. SFX_PS5_MESURE=0 l'éteint.
 extern "C" int64_t sfx_ps5_ns();
+void mesure_avis(int64_t ns);   // nvn_gpu.cpp
 std::atomic<int64_t> g_opm_ns[96];
 std::atomic<uint32_t> g_opm_n[96];
 const bool g_opm_actif = [] {
@@ -370,6 +371,16 @@ void nvn_execute(const std::vector<Op>& ops) {
             const uint64_t v = vkr::flush_async();
             if (a[0]) {
                 const uint64_t sy = a[0];
+#ifdef __PROSPERO__
+                if (g_opm_actif) {   // PS5 : temps du vidage au signal (le GPU dessine l'image, puis l'avis arrive)
+                    const int64_t tf = sfx_ps5_ns();
+                    vkr::when_done(v, [sy, tf] {
+                        mesure_avis(sfx_ps5_ns() - tf);
+                        sync_fence_executed(sy);
+                    });
+                    break;
+                }
+#endif
                 vkr::when_done(v, [sy] { sync_fence_executed(sy); });
             }
             break;

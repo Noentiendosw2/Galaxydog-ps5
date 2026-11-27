@@ -29,6 +29,7 @@ namespace nvn {
 extern std::atomic<uint64_t> g_exec_ns;
 void perf_report_ops();
 std::string ops_resume(double images, bool garder);   // nvn_exec.cpp (PS5 : mesure par seconde)
+void mesure_avis(int64_t ns);                          // FenceSync des listes (nvn_exec.cpp) : vidage → signal
 namespace {
 
 struct SyncState {
@@ -153,11 +154,16 @@ void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
     const uint32_t nf = fence_n.exchange(0);
     const int64_t fl = fence_lat.exchange(0), fm = fence_max.exchange(0);
     const std::string ops = ops_resume(images, img_s < 55);
+    uint64_t ph[6];
+    vkr::phases_dessin(ph);
     if (img_s < 55)
         HLOG("mesure", "détail : avis de fin %u (moy. %.2f ms, max %.2f) | par image : dessins %.0f, calculs %.0f, "
-                       "attentes après calcul %.0f | traduction (ms, nombre par image) :%s",
+                       "attentes après calcul %.0f | étapes des dessins (ms/image) : programme %.2f, textures %.2f, "
+                       "passe %.2f, pipeline %.2f, descripteurs %.2f, dessin %.2f | traduction (ms, nombre par image) :%s",
              nf, nf ? fl / 1e6 / nf : 0.0, fm / 1e6, (radv[0] - radv0[0]) / (double)images,
-             (radv[7] - radv0[7]) / (double)images, (radv[6] - radv0[6]) / (double)images, ops.c_str());
+             (radv[7] - radv0[7]) / (double)images, (radv[6] - radv0[6]) / (double)images, ph[0] / 1e6 / images,
+             ph[1] / 1e6 / images, ph[2] / 1e6 / images, ph[3] / 1e6 / images, ph[4] / 1e6 / images,
+             ph[5] / 1e6 / images, ops.c_str());
     memcpy(radv0, radv, sizeof radv0);
     debut = t1, carte0 = carte, images = 0, pire = 0, t_cmds = t_pres = t_autres = 0;
 }
@@ -313,6 +319,16 @@ void push(Item&& it) {
 }
 
 }  // namespace
+
+#ifdef __PROSPERO__
+void mesure_avis(int64_t ns) {
+    mesure::fence_lat += ns, mesure::fence_n++;
+    int64_t m = mesure::fence_max.load();
+    while (ns > m && !mesure::fence_max.compare_exchange_weak(m, ns)) {}
+}
+#else
+void mesure_avis(int64_t) {}
+#endif
 
 // ---------------------------------------------------------------- syncs
 void sync_reset(uint64_t sync) {

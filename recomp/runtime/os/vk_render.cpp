@@ -5818,6 +5818,26 @@ int precompile() {
 
 // RECOMP_PERF : temps CPU par étape de draw (µs cumulés)
 std::atomic<uint64_t> g_dt[6], g_dn{0};
+#ifdef __PROSPERO__
+extern "C" int64_t sfx_ps5_ns();   // os/ps5/horloge_ps5.cpp : compteur du processeur (~10 ns la lecture)
+// PS5 : étapes d'un dessin chronométrées sur le compteur du processeur, pour la mesure par seconde (nvn_gpu.cpp) ;
+// SFX_PS5_MESURE=0 les éteint (sept lectures par dessin, ≈ 0,1 µs)
+struct DrawTimer {
+    static bool actif() {
+        static const bool a = [] {
+            const char* e = getenv("SFX_PS5_MESURE");
+            return !(e && *e == '0');
+        }();
+        return a;
+    }
+    int64_t t = 0;
+    int k = 0;
+    DrawTimer() {
+        if (actif()) t = sfx_ps5_ns();
+    }
+    void mark();
+};
+#else
 struct DrawTimer {
     // Sans RECOMP_PERF : rien. Jusqu'au 2026-11-12, chaque dessin lisait sept fois l'horloge, mesure demandée ou non
     // (profil d'une mission : ≈ 5 % des relevés du fil du GPU, soit ≈ 0,5 ms par image à 2 700 dessins).
@@ -5837,6 +5857,15 @@ struct DrawTimer {
         t = n;
     }
 };
+#endif
+#ifdef __PROSPERO__
+void DrawTimer::mark() {
+    if (!t || k >= 6) return;
+    const int64_t n = sfx_ps5_ns();
+    g_dt[k++] += (uint64_t)(n - t);
+    t = n;
+}
+#endif
 // Soumet le tampon de commandes de l'emplacement en cours (enregistrement terminé) en signalant la valeur
 // chronologique suivante, et au besoin un sémaphore binaire (image d'écran) ; wait_bin : acquisition de
 // l'image d'écran. Les tampons intermédiaires de l'enregistrement restent à l'emplacement jusqu'à sa
@@ -9262,6 +9291,10 @@ bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
     return true;
 }
 
+// étapes des dessins (ns cumulées depuis le dernier appel) et nombre de dessins, remis à zéro : mesure par seconde (PS5)
+void phases_dessin(uint64_t out[6]) {
+    for (int i = 0; i < 6; i++) out[i] = g_dt[i].exchange(0);
+}
 // attentes cumulées du GPU par le fil de traduction (µs, jamais remis à zéro sans RECOMP_PERF) : mesure par seconde de
 // nvn_gpu.cpp (PS5)
 uint64_t attente_carte_us() { return g_wait_us.load(std::memory_order_relaxed); }
