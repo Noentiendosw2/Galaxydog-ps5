@@ -1211,15 +1211,15 @@ struct TextePrepa { const char* titre; const char* corps; };
 TextePrepa texte_preparation() {
     const std::string l = language_code();
     if (l.compare(0, 2, "es") == 0)
-        return {"Preparando los gráficos", "Relájate, es solo esta primera vez: la próxima vez el juego iniciará de inmediato."};
+        return {"Preparando los gráficos", "Relax, es solo esta primera vez: la próxima vez el juego iniciará de inmediato."};
     if (l.compare(0, 2, "fr") == 0)
-        return {"Préparation des graphismes", "Détendez-vous, cela n'arrive que la première fois : la prochaine fois, le jeu démarrera tout de suite."};
+        return {"Préparation des graphismes", "Relax, cela n'arrive que la première fois : la prochaine fois, le jeu démarrera tout de suite."};
     if (l.compare(0, 2, "pt") == 0)
-        return {"Preparando os gráficos", "Relaxe, é só desta primeira vez: da próxima vez o jogo iniciará imediatamente."};
+        return {"Preparando os gráficos", "Relax, é só desta primeira vez: da próxima vez o jogo iniciará imediatamente."};
     if (l.compare(0, 2, "it") == 0)
-        return {"Preparazione della grafica", "Rilassati, succede solo la prima volta: la prossima volta il gioco partirà subito."};
+        return {"Preparazione della grafica", "Relax, succede solo la prima volta: la prossima volta il gioco partirà subito."};
     if (l.compare(0, 2, "de") == 0)
-        return {"Grafik wird vorbereitet", "Keine Sorge, das passiert nur beim ersten Mal: beim nächsten Mal startet das Spiel sofort."};
+        return {"Grafik wird vorbereitet", "Relax, das passiert nur beim ersten Mal: beim nächsten Mal startet das Spiel sofort."};
     return {"Preparing the graphics", "Relax, this only happens the first time: next time the game will start right away."};
 }
 void dessiner_preparation(ui::Ctx& c, int pct) {
