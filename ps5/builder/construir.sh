@@ -149,7 +149,7 @@ if [[ ! -f $radv_lib || ! -f $radv_rev_file ]]; then
     rev=$(git -C "$mesa_wt" rev-parse HEAD)
     (cd "$vulkan" && run radv env PS5_MESA_REVISION="$rev" MAKEFLAGS=-j"$jobs" bash tools/build-radv.sh release)
     [[ -f $radv_lib ]] || die "RADV no quedó en $radv_lib"
-    strings "$radv_lib" | grep -q RADV_PS5_WAIT_SLEEP_US || die "RADV se armó sin nuestro parche"
+    grep -aq RADV_PS5_WAIT_SLEEP_US "$radv_lib" || die "RADV se armó sin nuestro parche"   # (sin tubería: pipefail)
     echo "$rev" > "$radv_rev_file"
 fi
 sdk=$deps/ps5-payload-sdk
