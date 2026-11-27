@@ -181,14 +181,14 @@ void perf_report_ops() {
 }
 #ifdef __PROSPERO__
 // PS5 : temps de traduction par type d'opération, sur le compteur du processeur (horloge_ps5.cpp) : la mesure par seconde
-// de nvn_gpu.cpp en donne les plus lourds dans les secondes lentes. SFX_PS5_MESURE=0 l'éteint.
+// de nvn_gpu.cpp en donne les plus lourds dans les secondes lentes. Éteint par défaut ; SFX_PS5_MESURE=1 l'allume.
 extern "C" int64_t sfx_ps5_ns();
 void mesure_avis(int64_t ns);   // nvn_gpu.cpp
 std::atomic<int64_t> g_opm_ns[96];
 std::atomic<uint32_t> g_opm_n[96];
 const bool g_opm_actif = [] {
     const char* e = getenv("SFX_PS5_MESURE");
-    return !(e && *e == '0');
+    return e && *e && *e != '0';   // (version finale : éteinte ; SFX_PS5_MESURE=1 l'allume)
 }();
 std::string ops_resume(double images, bool garder) {   // les 6 plus lourds, ms et nombre par image ; remis à zéro
     std::vector<std::pair<int64_t, int>> v;

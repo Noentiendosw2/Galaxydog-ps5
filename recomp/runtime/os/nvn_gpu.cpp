@@ -105,7 +105,7 @@ void signal_done(uint64_t sync, bool force) {
 }
 
 #ifdef __PROSPERO__
-// PS5 : mesure légère, une ligne par seconde (SFX_PS5_MESURE=0 l'éteint). Le compteur du processeur (horloge_ps5.cpp,
+// PS5 : mesure légère, une ligne par seconde (éteinte par défaut ; SFX_PS5_MESURE=1). Le compteur du processeur (horloge_ps5.cpp,
 // ~10 ns) au lieu de steady_clock (appel système, 935 ns) : RECOMP_PERF ralentirait le jeu plusieurs fois. Dit qui
 // freine quand les images manquent : le fil du GPU (traduction des commandes, attente de la carte) ou le jeu.
 extern "C" int64_t sfx_ps5_ns();
@@ -113,7 +113,7 @@ extern "C" unsigned radv_ps5_waits_stats(uint64_t* out, unsigned slots);   // RA
 namespace mesure {
 const bool actif = [] {
     const char* e = getenv("SFX_PS5_MESURE");
-    return !(e && *e == '0');
+    return e && *e && *e != '0';   // (version finale : éteinte ; SFX_PS5_MESURE=1 l'allume)
 }();
 int64_t debut = 0, dernier = 0, pire = 0, t_cmds = 0, t_pres = 0, t_autres = 0;
 int images = 0;

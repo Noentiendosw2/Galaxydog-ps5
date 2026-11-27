@@ -1132,7 +1132,12 @@ void dessiner_compteur(ui::Ctx& c) {
 void dessiner_rappel(ui::Ctx& c) {
     using namespace ui;
     const float s = c.s, px = 15 * s, hh = px + 10 * s, m = 14 * s, pad_x = 10 * s;
+#ifdef __PROSPERO__
+    // PS5 : le menu s'ouvre avec le pavé tactile + OPTIONS (Back + Start, sdl_ps5.cpp), pas avec F1
+    const Invite in{kTouche_, "Ajustes", "Panel táctil + OPTIONS"};
+#else
     const Invite in{kTouche_, T("rappel"), "F1"};
+#endif
     Ctx c2 = c;
     c2.pad = false;
     const float iw = invites(c2, ImVec2(0, 0), &in, 1, px, false);
@@ -1197,8 +1202,48 @@ bool masquer(bool neutre) {
 }
 bool ouvert() { return g_ouvert.load(std::memory_order_relaxed); }
 
+// PS5 : écran de préparation des shaders (menu.h)
+std::atomic<int> g_prepa{-1};
+void preparation(int pct) { g_prepa.store(pct); }
+namespace {
+// textes de l'écran de préparation, d'après la langue du jeu (réglage ou système)
+struct TextePrepa { const char* titre; const char* corps; };
+TextePrepa texte_preparation() {
+    const std::string l = language_code();
+    if (l.compare(0, 2, "es") == 0)
+        return {"Preparando los gráficos", "Relájate, es solo esta primera vez: la próxima vez el juego iniciará de inmediato."};
+    if (l.compare(0, 2, "fr") == 0)
+        return {"Préparation des graphismes", "Détendez-vous, cela n'arrive que la première fois : la prochaine fois, le jeu démarrera tout de suite."};
+    if (l.compare(0, 2, "pt") == 0)
+        return {"Preparando os gráficos", "Relaxe, é só desta primeira vez: da próxima vez o jogo iniciará imediatamente."};
+    if (l.compare(0, 2, "it") == 0)
+        return {"Preparazione della grafica", "Rilassati, succede solo la prima volta: la prossima volta il gioco partirà subito."};
+    if (l.compare(0, 2, "de") == 0)
+        return {"Grafik wird vorbereitet", "Keine Sorge, das passiert nur beim ersten Mal: beim nächsten Mal startet das Spiel sofort."};
+    return {"Preparing the graphics", "Relax, this only happens the first time: next time the game will start right away."};
+}
+void dessiner_preparation(ui::Ctx& c, int pct) {
+    using namespace ui;
+    const float s = c.s, w = c.w, h = c.h;
+    c.d->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), kNoir);
+    const TextePrepa t = texte_preparation();
+    const float pw = std::min(w - 80 * s, 900 * s), x0 = std::floor((w - pw) * 0.5f), yc = std::floor(h * 0.5f);
+    texte_milieu(c, c.f.titre, 34 * s, x0, yc - 70 * s, kVert, t.titre);
+    // barre
+    const float bh = 14 * s, by = yc - bh * 0.5f;
+    c.d->AddRectFilled(ImVec2(x0, by), ImVec2(x0 + pw, by + bh), alpha(kVertFonce, 0.35f), bh * 0.5f);
+    const float f = std::clamp(pct, 0, 100) / 100.0f;
+    if (f > 0) c.d->AddRectFilled(ImVec2(x0, by), ImVec2(x0 + std::max(bh, pw * f), by + bh), kVert, bh * 0.5f);
+    char p[16];
+    snprintf(p, sizeof p, "%d %%", std::clamp(pct, 0, 100));
+    texte_milieu_droite(c, c.f.gras, 20 * s, x0 + pw, yc + 34 * s, kVertPale, p);
+    paragraphe(c, c.f.texte, 20 * s, ImVec2(x0, yc + 60 * s), kTexte, t.corps, pw);
+}
+}  // namespace
+
 bool a_dessiner() {
     if (!g_pret) init();
+    if (g_prepa.load() >= 0) return true;
     {   // Alt+Entrée et F11 pendant que le menu est ouvert : la ligne Affichage suit (elle n'était relue qu'à l'ouverture)
         static bool vu = false;
         const bool pe = hote::plein_ecran();
@@ -1247,6 +1292,10 @@ void dessiner(float w, float h) {
     auto point = [](int e) { return e == Settings::P_NORD ? 0 : e == Settings::P_EST ? 1 : e == Settings::P_OUEST ? 2 : 3; };
     c.point_valider = point(entree_valider());
     c.point_retour = point(entree_retour());
+    if (const int pct = g_prepa.load(); pct >= 0) {   // préparation des shaders : seule à l'écran
+        dessiner_preparation(c, pct);
+        return;
+    }
     if (settings().show_fps) dessiner_compteur(c);
     if (g_ouvert) dessiner_menu(c);
     else if (rappel_visible()) dessiner_rappel(c);

@@ -5545,6 +5545,90 @@ bool pipelines_a_jour(const std::string& sig) {
     return avant == sig && GetFileAttributesA(pcache_path().c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
+#ifdef __PROSPERO__
+// PS5 (2026-11-27) : pendant la préparation des shaders (premier lancement, nouveau pilote : ~110 s d'écran noir), un
+// écran d'avancement dessiné par le menu (menu::preparation, ImGui) et montré ~10 fois par seconde, avec ses propres
+// tampon de commandes, sémaphore et barrière, hors des emplacements de soumission. Rien si la fenêtre n'est pas prête.
+void ecran_preparation(int pct) {
+    static std::chrono::steady_clock::time_point dernier;
+    const auto now = std::chrono::steady_clock::now();
+    if (pct >= 0 && pct < 100 && dernier.time_since_epoch().count() && now - dernier < std::chrono::milliseconds(100)) return;
+    dernier = now;
+    if (!g.sc || g.sc_stale || g.scimgs.empty()) return;
+    static VkCommandPool pool = VK_NULL_HANDLE;
+    static VkCommandBuffer cb = VK_NULL_HANDLE;
+    static VkFence fin = VK_NULL_HANDLE;
+    static VkSemaphore acq = VK_NULL_HANDLE;
+    static bool echec = false;
+    if (echec) return;
+    if (!pool) {
+        VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+        pci.queueFamilyIndex = g.qf;
+        VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+        VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        if (vkCreateCommandPool(g.dev, &pci, nullptr, &pool) != VK_SUCCESS) { echec = true; return; }
+        cai.commandPool = pool, cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, cai.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers(g.dev, &cai, &cb) != VK_SUCCESS || vkCreateFence(g.dev, &fci, nullptr, &fin) != VK_SUCCESS ||
+            vkCreateSemaphore(g.dev, &sci, nullptr, &acq) != VK_SUCCESS) {
+            echec = true;
+            HLOG("vk", "shader preparation screen: Vulkan objects not created");
+            return;
+        }
+    }
+    vkWaitForFences(g.dev, 1, &fin, VK_TRUE, UINT64_MAX);   // l'écran précédent est fini
+    uint32_t idx = 0;
+    const VkResult ar = vkAcquireNextImageKHR(g.dev, g.sc, 1000000000ull, acq, VK_NULL_HANDLE, &idx);
+    if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) return;
+    vkResetFences(g.dev, 1, &fin);
+    while (g.sem_img.size() <= idx) {
+        VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VkSemaphore sm = VK_NULL_HANDLE;
+        vkCreateSemaphore(g.dev, &sci, nullptr, &sm);
+        g.sem_img.push_back(sm);
+    }
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    ib.srcStageMask = ib.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    ib.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    ib.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    ib.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    ib.image = g.scimgs[idx];
+    ib.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    di.imageMemoryBarrierCount = 1;
+    di.pImageMemoryBarriers = &ib;
+    vkCmdPipelineBarrier2(cb, &di);
+    VkClearColorValue noir{{0.012f, 0.024f, 0.016f, 1.0f}};
+    vkCmdClearColorImage(cb, ib.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &noir, 1, &ib.subresourceRange);
+    menu::preparation(pct < 0 ? 0 : pct);
+    menu::vk::presenter(cb, idx, g.scext.width, g.scext.height);
+    ib.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    ib.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    ib.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    ib.dstAccessMask = 0;
+    vkCmdPipelineBarrier2(cb, &di);
+    vkEndCommandBuffer(cb);
+    VkPipelineStageFlags ws = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    si.waitSemaphoreCount = 1, si.pWaitSemaphores = &acq, si.pWaitDstStageMask = &ws;
+    si.commandBufferCount = 1, si.pCommandBuffers = &cb;
+    si.signalSemaphoreCount = 1, si.pSignalSemaphores = &g.sem_img[idx];
+    if (vkQueueSubmit(g.q, 1, &si, fin) != VK_SUCCESS) { echec = true; return; }
+    VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+    pi.waitSemaphoreCount = 1, pi.pWaitSemaphores = &g.sem_img[idx];
+    pi.swapchainCount = 1, pi.pSwapchains = &g.sc, pi.pImageIndices = &idx;
+    vkQueuePresentKHR(g.q, &pi);
+    if (pct >= 100) {   // fini : l'écran est rendu au jeu (le dernier est attendu avant ses propres présentations)
+        vkWaitForFences(g.dev, 1, &fin, VK_TRUE, UINT64_MAX);
+        menu::preparation(-1);
+    }
+}
+#endif
 void ensure_init() {
     if (g.ok || g.failed) return;
     if (getenv("RECOMP_NO_VULKAN")) {
@@ -5583,8 +5667,20 @@ void ensure_init() {
     Blocage bl;
     const auto t0 = std::chrono::steady_clock::now();
     int dernier = -1;
+#ifdef __PROSPERO__
+    // écran d'avancement seulement pour une vraie compilation : on regarde si les 40 premiers shaders prennent du temps
+    // (depuis le cache du pilote, les 2 380 se font en ~5 s : pas d'écran)
+    static const bool sans_ecran = getenv("SFX_PS5_SANS_ECRAN_PREPA") != nullptr;
+    bool ecran = false;
+#endif
     warm_up([&](size_t k, size_t n) {
         const int pct = n ? (int)(k * 100 / n) : 100;
+#ifdef __PROSPERO__
+        if (!sans_ecran && !ecran && n > 200 && k < n && std::chrono::steady_clock::now() - t0 > std::chrono::seconds(3) &&
+            k * 4 < n)
+            ecran = true;   // lent : une vraie compilation (plus de 3 s pour moins du quart)
+        if (ecran) ecran_preparation(k >= n ? 100 : pct);
+#endif
         if (pct / 5 == dernier / 5 || std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500)) return;
         dernier = pct;
         char b[96];
@@ -5921,12 +6017,12 @@ std::atomic<uint64_t> g_dq[7];
 #ifdef __PROSPERO__
 extern "C" int64_t sfx_ps5_ns();   // os/ps5/horloge_ps5.cpp : compteur du processeur (~10 ns la lecture)
 // PS5 : étapes d'un dessin chronométrées sur le compteur du processeur, pour la mesure par seconde (nvn_gpu.cpp) ;
-// SFX_PS5_MESURE=0 les éteint (sept lectures par dessin, ≈ 0,1 µs)
+// éteintes par défaut, SFX_PS5_MESURE=1 les allume (sept lectures par dessin, ≈ 0,1 µs)
 struct DrawTimer {
     static bool actif() {
         static const bool a = [] {
             const char* e = getenv("SFX_PS5_MESURE");
-            return !(e && *e == '0');
+            return e && *e && *e != '0';   // (version finale : éteinte ; SFX_PS5_MESURE=1 l'allume)
         }();
         return a;
     }

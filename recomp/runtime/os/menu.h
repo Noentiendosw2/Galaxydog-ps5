@@ -43,6 +43,9 @@ bool masquer(bool neutre);
 // Une fois par image présentée : entrées traitées ; vrai s'il y a quelque chose à dessiner (menu ouvert, compteur
 // d'images, rappel de la touche au démarrage). Rien ne coûte tant que c'est faux.
 bool a_dessiner();
+// PS5 : écran de préparation des shaders (premier lancement, nouveau pilote) : avancement de 0 à 100, -1 : fini.
+// dessiner() ne montre alors que lui (vk_render.cpp, ecran_preparation).
+void preparation(int pct);
 void dessiner(float w, float h);   // entre vk::debut et vk::enregistrer : le menu, le compteur, le rappel
 bool ouvert();
 
