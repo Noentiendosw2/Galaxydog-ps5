@@ -220,7 +220,7 @@ export -f compilar
         if [[ $f == *.c ]]; then eval "fl=(-std=c11 -O2 -march=znver2 -ffunction-sections -fdata-sections -Wno-everything)"
         else eval "fl=($FL)"; fi
         compilar "$RT/$f" "$obj/runtime/$n.o" "$logs/compilacion/rt_$n.log" "${fl[@]}"' _ {} |
-    tee "$logs/compilacion-runtime.txt"
+    tee "$logs/compilacion-runtime.txt" || true   # (un fallo se informa abajo, con su mensaje)
 grep -q FALLA "$logs/compilacion-runtime.txt" && die "el runtime no compiló (ver arriba)"
 note "runtime: $(ls "$obj"/runtime/*.o | wc -l) objetos"
 # lotes con una función gigante: copia de la fuente con esa función en optnone
@@ -240,7 +240,7 @@ ls recomp/out/full/*/*.cpp | grep -v '\.optnone\.cpp$' |
         for e in $OPTNONE_LIST; do [[ ${e%%:*} == "$b" ]] && f=${f%.cpp}.optnone.cpp; done
         mkdir -p "$obj/juego/$m"
         compilar "$f" "$obj/juego/$m/$b.o" "$logs/compilacion/$b.log" "${fl[@]}"' _ {} |
-    tee "$logs/compilacion-juego.txt"
+    tee "$logs/compilacion-juego.txt" || true
 grep -q FALLA "$logs/compilacion-juego.txt" && die "hay lotes del juego que no compilaron (ver arriba)"
 note "juego: $(ls "$obj"/juego/*/*.o | wc -l) objetos ($(( SECONDS - t0 )) s)"
 
