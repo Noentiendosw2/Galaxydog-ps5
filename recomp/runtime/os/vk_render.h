@@ -71,7 +71,8 @@ void copy_texture_to_texture(uint64_t srckey, uint32_t slevel, uint32_t slayer, 
                              uint32_t dlevel, uint32_t dlayer, const int32_t* dregion, uint32_t flags);
 
 uint64_t attente_carte_us();
-void phases_dessin(uint64_t out[6]);   // étapes des dessins (ns depuis le dernier appel, remis à zéro)   // le fil de traduction attendant le GPU, cumulé (µs)
+void phases_dessin(uint64_t out[6]);
+void detail_descripteurs(uint64_t out[7]);   // PS5 : détail de l'étape des descripteurs (voir vk_render.cpp)   // étapes des dessins (ns depuis le dernier appel, remis à zéro)   // le fil de traduction attendant le GPU, cumulé (µs)
 
 }  // namespace vkr
 }  // namespace hos

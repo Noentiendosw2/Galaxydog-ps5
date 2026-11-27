@@ -156,6 +156,8 @@ void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
     const std::string ops = ops_resume(images, img_s < 55);
     uint64_t ph[6];
     vkr::phases_dessin(ph);
+    uint64_t dq[7];
+    vkr::detail_descripteurs(dq);
     if (img_s < 55)
         HLOG("mesure", "détail : avis de fin %u (moy. %.2f ms, max %.2f) | par image : dessins %.0f, calculs %.0f, "
                        "attentes après calcul %.0f | étapes des dessins (ms/image) : programme %.2f, textures %.2f, "
@@ -164,6 +166,11 @@ void element(const Item& it, int64_t t0, int64_t t1) {   // fil du GPU seulement
              (radv[7] - radv0[7]) / (double)images, (radv[6] - radv0[6]) / (double)images, ph[0] / 1e6 / images,
              ph[1] / 1e6 / images, ph[2] / 1e6 / images, ph[3] / 1e6 / images, ph[4] / 1e6 / images,
              ph[5] / 1e6 / images, ops.c_str());
+    if (img_s < 55)
+        HLOG("mesure", "descripteurs (ms/image) : banques %.2f, allocation %.2f, écritures %.2f, liaison %.2f | par image : "
+                       "jeux repris %.0f, neufs %.0f, descripteurs écrits %.0f",
+             dq[0] / 1e6 / images, dq[1] / 1e6 / images, dq[2] / 1e6 / images, dq[3] / 1e6 / images, dq[4] / (double)images,
+             dq[5] / (double)images, dq[6] / (double)images);
     memcpy(radv0, radv, sizeof radv0);
     debut = t1, carte0 = carte, images = 0, pire = 0, t_cmds = t_pres = t_autres = 0;
 }

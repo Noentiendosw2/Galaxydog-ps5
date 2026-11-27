@@ -381,6 +381,7 @@ struct Vk {
         VkCommandBuffer cb = VK_NULL_HANDLE;
         std::vector<VkDescriptorPool> dpools;   // chaîne : un pool de plus quand les précédents sont pleins
         size_t dcur = 0;
+        std::vector<VkDescriptorSet> prets;     // PS5 : jeux des banques alloués d'avance (alloc_bank_sets), par 64
         VkBuffer ring = VK_NULL_HANDLE;
         VkDeviceMemory ringmem = VK_NULL_HANDLE;
         uint8_t* ringptr = nullptr;
@@ -2688,6 +2689,7 @@ void begin_frame() {
     vkResetCommandPool(g.dev, s.pool, 0);
     for (VkDescriptorPool p : s.dpools) vkResetDescriptorPool(g.dev, p, 0);
     s.dcur = 0;
+    s.prets.clear();   // (rendus avec leurs pools)
     dlss_emplacement(g.slot);
     g.cb = s.cb, g.ring = s.ring, g.ringptr = s.ringptr, g.ringoff = 0;
     g_banques_gen++;
@@ -2717,9 +2719,29 @@ VkDescriptorPool new_bank_pool() {
     if (vkCreateDescriptorPool(g.dev, &pci, nullptr, &p) != VK_SUCCESS) return VK_NULL_HANDLE;
     return p;
 }
+bool alloc_bank_sets_pilote(uint32_t n, VkDescriptorSet* out);
+#ifdef __PROSPERO__
+// PS5 (2026-11-27) : deux jeux par dessin, chacun un appel au pilote ; ils sont maintenant pris par 64 d'un coup et
+// distribués d'une réserve de l'emplacement (rendue avec ses pools). SFX_PS5_DESC_UN_A_UN=1 : un appel par dessin.
 bool alloc_bank_sets(uint32_t n, VkDescriptorSet* out) {   // n ≤ 2
+    static const bool un_a_un = getenv("SFX_PS5_DESC_UN_A_UN") != nullptr;
+    if (un_a_un) return alloc_bank_sets_pilote(n, out);
     Vk::Slot& s = g.slots[g.slot];
-    VkDescriptorSetLayout lays[2] = {g.dsl_banks, g.dsl_banks};
+    while (s.prets.size() < n) {
+        VkDescriptorSet lot[64];
+        if (!alloc_bank_sets_pilote(64, lot)) return alloc_bank_sets_pilote(n, out);
+        s.prets.insert(s.prets.end(), lot, lot + 64);
+    }
+    for (uint32_t i = 0; i < n; i++) out[i] = s.prets.back(), s.prets.pop_back();
+    return true;
+}
+#else
+bool alloc_bank_sets(uint32_t n, VkDescriptorSet* out) { return alloc_bank_sets_pilote(n, out); }
+#endif
+bool alloc_bank_sets_pilote(uint32_t n, VkDescriptorSet* out) {   // n ≤ 64
+    Vk::Slot& s = g.slots[g.slot];
+    VkDescriptorSetLayout lays[64];
+    for (uint32_t i = 0; i < n && i < 64; i++) lays[i] = g.dsl_banks;
     for (;;) {
         if (s.dcur >= s.dpools.size()) {
             VkDescriptorPool p = new_bank_pool();
@@ -5868,6 +5890,9 @@ int precompile() {
 
 // RECOMP_PERF : temps CPU par étape de draw (µs cumulés)
 std::atomic<uint64_t> g_dt[6], g_dn{0};
+// PS5 : étape des descripteurs en détail (ns : banques et recherche des tampons, allocation, écritures, liaison ;
+// puis nombres : jeux repris, jeux neufs, descripteurs écrits)
+std::atomic<uint64_t> g_dq[7];
 #ifdef __PROSPERO__
 extern "C" int64_t sfx_ps5_ns();   // os/ps5/horloge_ps5.cpp : compteur du processeur (~10 ns la lecture)
 // PS5 : étapes d'un dessin chronométrées sur le compteur du processeur, pour la mesure par seconde (nvn_gpu.cpp) ;
@@ -7669,6 +7694,9 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
     note_shader(vs);
     note_shader(fs);
     dtm.mark();   // 3 : pipeline
+#ifdef __PROSPERO__
+    const int64_t dq0 = DrawTimer::actif() ? sfx_ps5_ns() : 0;   // détail de l'étape des descripteurs (g_dq)
+#endif
     // ---- descripteurs : banques de constantes (sommets → jeu 0, fragments → jeu 1)
     // Cache par étage (soir du 2026-11-12) : quand le même shader retrouve exactement les mêmes tampons qu'au dessin
     // précédent (courant pour l'étage des fragments), son jeu de descripteurs est repris tel quel, sans allocation ni
@@ -7799,6 +7827,9 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
             !memcmp(ce.infos, infos[si], (size_t)nb[si] * sizeof(VkDescriptorBufferInfo)))
             sets[si] = ce.set, repris[si] = true;
     }
+#ifdef __PROSPERO__
+    const int64_t dq1 = dq0 ? sfx_ps5_ns() : 0;
+#endif
     {
         VkDescriptorSet neufs[2] = {};
         const uint32_t besoin = (repris[0] ? 0u : 1u) + (repris[1] ? 0u : 1u);
@@ -7810,6 +7841,9 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
         for (int si = 0; si < 2; si++)
             if (!repris[si]) sets[si] = neufs[k++];
     }
+#ifdef __PROSPERO__
+    const int64_t dq2 = dq0 ? sfx_ps5_ns() : 0;
+#endif
     VkWriteDescriptorSet writes[2 * NBQ + 1];
     uint32_t nw = 0;
     for (int si = 0; si < 2; si++) {
@@ -7851,6 +7885,9 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
         w.pBufferInfo = &dbg_info;
     }
     if (nw) vkUpdateDescriptorSets(g.dev, nw, writes, 0, nullptr);
+#ifdef __PROSPERO__
+    const int64_t dq3 = dq0 ? sfx_ps5_ns() : 0;
+#endif
     g.banques_repris += (repris[0] ? 1 : 0) + (repris[1] ? 1 : 0);
     g.banques_faits += (repris[0] ? 0 : 1) + (repris[1] ? 0 : 1);
     VkDescriptorSet all[3] = {sets[0], sets[1], g.texset};
@@ -7865,6 +7902,15 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
     }
 #else
     vkCmdBindDescriptorSets(g.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 3, all, 0, nullptr);
+#endif
+#ifdef __PROSPERO__
+    if (dq0) {
+        const int64_t dq4 = sfx_ps5_ns();
+        g_dq[0] += (uint64_t)(dq1 - dq0), g_dq[1] += (uint64_t)(dq2 - dq1), g_dq[2] += (uint64_t)(dq3 - dq2),
+            g_dq[3] += (uint64_t)(dq4 - dq3);
+        g_dq[4] += (repris[0] ? 1 : 0) + (repris[1] ? 1 : 0), g_dq[5] += (repris[0] ? 0 : 1) + (repris[1] ? 0 : 1);
+        g_dq[6] += nw;
+    }
 #endif
     dtm.mark();   // 4 : descripteurs
     // ---- tampons de sommets (chaque flux une fois par dessin : plusieurs attributs lisent souvent le même)
@@ -9375,6 +9421,9 @@ bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
 // étapes des dessins (ns cumulées depuis le dernier appel) et nombre de dessins, remis à zéro : mesure par seconde (PS5)
 void phases_dessin(uint64_t out[6]) {
     for (int i = 0; i < 6; i++) out[i] = g_dt[i].exchange(0);
+}
+void detail_descripteurs(uint64_t out[7]) {
+    for (int i = 0; i < 7; i++) out[i] = g_dq[i].exchange(0);
 }
 // attentes cumulées du GPU par le fil de traduction (µs, jamais remis à zéro sans RECOMP_PERF) : mesure par seconde de
 // nvn_gpu.cpp (PS5)
