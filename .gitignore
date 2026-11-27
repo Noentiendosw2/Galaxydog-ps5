@@ -18,3 +18,11 @@ maj/
 dist/
 __pycache__/
 *.pyc
+# port PS5: lo que arma el builder y lo personal de cada uno (nunca se sube)
+/salida/
+/ps5/personalizar/*
+!/ps5/personalizar/LEEME.txt
+recomp/out/
+*.optnone.cpp
+# arte genérico: se versionan los generadores y el resultado (original del proyecto), no el WAV intermedio
+/ps5/arte/musica_48k.wav

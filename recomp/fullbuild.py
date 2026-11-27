@@ -307,8 +307,11 @@ class Compilations:
             p.kill()
 
 
-def build_module(name, jobs, opt, keep, insns_per_file, log=print, figer=False):
+def build_module(name, jobs, opt, keep, insns_per_file, log=print, figer=False, solo_cpp=False):
+    """solo_cpp (PS5, --solo-cpp) : le C++ des lots et de la table de dispatch est écrit (gardé) et rien n'est compilé
+    pour le PC ; le port PS5 le compile lui-même (ps5/builder)."""
     t0 = time.time()
+    keep = keep or solo_cpp
     os.makedirs(os.path.join(FULL, name), exist_ok=True)
     os.makedirs(os.path.join(SRC, name), exist_ok=True)
     m = Module.from_work(name)
@@ -413,7 +416,10 @@ def build_module(name, jobs, opt, keep, insns_per_file, log=print, figer=False):
                     rien = False
                     idx, src, obj, key, a_faire, nb, _ = r.get()
                     src_bytes += nb
-                    if a_faire:
+                    if a_faire and solo_cpp:   # PS5 : le C++ suffit
+                        done += 1
+                        avance()
+                    elif a_faire:
                         generes.append((idx, src, obj, key))
                     else:
                         objs[idx] = obj
@@ -440,6 +446,9 @@ def build_module(name, jobs, opt, keep, insns_per_file, log=print, figer=False):
     for a, e, o in additions.values():
         Recompiler._add(rc0, a, e, o)
     dsrc = rc0._write_dispatch(os.path.join(SRC, name), allf, name)
+    if solo_cpp:
+        log(f"{name}: done, C++ only [{time.time() - t0:.0f} s]")
+        return m
     dobj = os.path.join(FULL, name, f"{name}_dispatch.o")
     o, err = build.compile_one(cxx, dsrc, dobj, flags)
     if err:
@@ -492,12 +501,13 @@ def main():
     p.add_argument("-j", type=int, default=os.cpu_count())
     p.add_argument("-O", default=None, help="niveau d'optimisation (défaut : 2)")
     p.add_argument("--keep-src", action="store_true")
+    p.add_argument("--solo-cpp", action="store_true", help="PS5 : écrire le C++ (lots et dispatch) sans rien compiler")
     p.add_argument("--insns", type=int, default=60000)
     p.add_argument("--figer-lots", action="store_true",
                    help="écrire le découpage des lots dans lots.txt (découverte seule, rien n'est compilé)")
     a = p.parse_args()
     for n in a.modules:
-        build_module(n, a.j, a.O, a.keep_src, a.insns, figer=a.figer_lots)
+        build_module(n, a.j, a.O, a.keep_src, a.insns, figer=a.figer_lots, solo_cpp=a.solo_cpp)
     if not a.figer_lots:
         write_manifest(["main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "sdk"])
 

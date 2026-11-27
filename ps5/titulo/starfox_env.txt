@@ -1,0 +1,24 @@
+# StarFox Remake PS5: ajustes avanzados que el juego lee al arrancar (NOMBRE=valor por línea; # para comentarios).
+# Se busca primero /data/starfox/starfox_env.txt y, si no existe, este archivo (dentro del título).
+# Para cambiar algo, copia este archivo a /data/starfox/: ese no se borra al actualizar el título.
+# Lo normal es NO necesitar ninguno: la resolución, el idioma y el contador de fps se cambian en el menú del juego
+# (panel táctil + OPTIONS).
+#
+# Valores por defecto (no hace falta escribirlos):
+#   RECOMP_NUP=<el primer .nup de /data/starfox/>    la copia del juego
+#   SFX_PS5_DISPLAY=1920x1080                        modo de pantalla si la resolución del menú está en "auto"
+#   RADV_DEBUG=nongg                                 sin el camino NGG del driver (cuelgues en PS5 base: Oberon)
+#   RADV_PS5_SYNC_CS=1                               estabilidad de la GPU (Grapnel)
+#   RADV_PS5_LATE_ALLOC=off                          estabilidad de la GPU (Grapnel)
+#
+# Medición de rendimiento (una línea por segundo en el registro del kernel), quita el # para activarla:
+#SFX_PS5_MESURE=1
+#
+# Interruptores de las optimizaciones (=1 vuelve al comportamiento anterior; solo para diagnosticar):
+#   SFX_PS5_LIE_COMPLETE      enlace completo de texturas en cada imagen
+#   SFX_PS5_REBIND            dar todas las órdenes a la tarjeta en cada dibujo
+#   SFX_PS5_DESC_UN_A_UN      pedir descriptores de a uno
+#   SFX_PS5_POOL_SCAN         buscar las zonas de memoria recorriendo la lista
+#   SFX_PS5_SANS_VERSION      comparar las tablas de texturas en vez de su versión
+#   SFX_PS5_COMPTEURS         revisar la memoria de cada contador
+#   SFX_PS5_TSC=0             reloj del sistema en vez del contador del procesador

@@ -1,0 +1,8 @@
+Deja aquí tu arte y tu música (ver ps5/README.md, "Personalización"):
+  icono.png   (o .jpg / .webp)  ícono del menú de la PS5
+  fondo.png   (o .jpg / .webp)  fondo al elegir y abrir el juego (16:9)
+  musica.at9                    música: ATRAC9, 48 kHz (la PS5 no acepta otro formato)
+Lo que pongas aquí no se sube al repositorio (.gitignore).
+
+Put your art and music here (see ps5/README.en.md, "Customization"):
+  icono.png / fondo.png / musica.at9 (ATRAC9, 48 kHz). Nothing here is uploaded (.gitignore).
