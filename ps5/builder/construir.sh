@@ -140,10 +140,12 @@ if [[ ! -f $radv_lib || ! -f $radv_rev_file ]]; then
     git -C "$proy/PS5_Mesa" worktree prune
     git -C "$proy/PS5_Mesa" worktree add -q --detach "$mesa_wt" "$MESA_REV"
     git -C "$proy/PS5_Grapnel" archive "$GRAPNEL_REV" ps5/mesa-patches | tar -x -C "$trabajo"
+    # (los parches de Grapnel no traen autor: se aplican al índice y se guardan juntos, no con git am)
     for p in "$trabajo"/ps5/mesa-patches/000*.patch "$repo"/ps5/builder/parches/*.patch; do
-        git -C "$mesa_wt" -c user.name=builder -c user.email=builder@localhost am -q --3way "$p" ||
-            die "no se pudo aplicar $(basename "$p")"
+        git -C "$mesa_wt" apply --index "$p" || die "no se pudo aplicar $(basename "$p")"
     done
+    git -C "$mesa_wt" -c user.name=builder -c user.email=builder@localhost commit -q \
+        -m "PS5_Mesa ${MESA_REV:0:11} + Grapnel ps5/mesa-patches + StarFox PS5"
     rev=$(git -C "$mesa_wt" rev-parse HEAD)
     (cd "$vulkan" && run radv env PS5_MESA_REVISION="$rev" MAKEFLAGS=-j"$jobs" bash tools/build-radv.sh release)
     [[ -f $radv_lib ]] || die "RADV no quedó en $radv_lib"
