@@ -310,6 +310,16 @@ struct Vk {
         VkRect2D sc{};
         uint32_t sref = 0, svm = 0, swm = 0;
         float blend[4] = {}, dbias[3] = {};
+        // PS5 (2026-11-27) : liaisons des dessins déjà faites dans ce tampon de commandes, pour ne pas redonner au pilote
+        // ce qu'il a déjà (pipeline, jeux de descripteurs, tampons de sommets, tampon d'index). Remises à zéro avec le
+        // reste (nouveau tampon de commandes, commandes enregistrées par NGX / le FSR / le menu).
+        VkPipeline pipe = VK_NULL_HANDLE;
+        VkDescriptorSet sets[3] = {};
+        VkBuffer vb[32] = {};
+        uint64_t vbo[32] = {};
+        VkBuffer ib = VK_NULL_HANDLE;
+        uint64_t ibo = 0;
+        int ibt = -1;
     } dyn;
     VkDescriptorSetLayout dsl_banks = VK_NULL_HANDLE, dsl_tex = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -7613,7 +7623,12 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
         return;
     }
     cle_prec = key, pipe_prec = pipe;
+#ifdef __PROSPERO__
+    static const bool sans_saut_liaisons = getenv("SFX_PS5_REBIND") != nullptr;   // SFX_PS5_REBIND=1 : tout redonner
+    if (sans_saut_liaisons || g.dyn.pipe != pipe) vkCmdBindPipeline(g.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe), g.dyn.pipe = pipe;
+#else
     vkCmdBindPipeline(g.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+#endif
     {   // ---- états dynamiques du pipeline, réglés quand ils changent dans ce tampon de commandes
         static const bool no_bias = getenv("RECOMP_NO_DEPTH_BIAS") != nullptr, no_cull = getenv("RECOMP_NO_CULL") != nullptr;
         static const bool flip_front = getenv("RECOMP_FLIP_FRONT") != nullptr;   // diagnostic
@@ -7839,7 +7854,18 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
     g.banques_repris += (repris[0] ? 1 : 0) + (repris[1] ? 1 : 0);
     g.banques_faits += (repris[0] ? 0 : 1) + (repris[1] ? 0 : 1);
     VkDescriptorSet all[3] = {sets[0], sets[1], g.texset};
+#ifdef __PROSPERO__
+    // (même disposition de pipeline pour tous les dessins : des jeux liés restent valides d'un pipeline à l'autre)
+    if (sans_saut_liaisons || memcmp(g.dyn.sets, all, sizeof all)) {
+        // seulement à partir du premier jeu qui change
+        uint32_t premier = 0;
+        while (!sans_saut_liaisons && premier < 3 && g.dyn.sets[premier] == all[premier]) premier++;
+        vkCmdBindDescriptorSets(g.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, premier, 3 - premier, all + premier, 0, nullptr);
+        memcpy(g.dyn.sets, all, sizeof all);
+    }
+#else
     vkCmdBindDescriptorSets(g.cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 3, all, 0, nullptr);
+#endif
     dtm.mark();   // 4 : descripteurs
     // ---- tampons de sommets (chaque flux une fois par dessin : plusieurs attributs lisent souvent le même)
     // RECOMP_VB_VRAM : sommets lus par ce dessin (bornes des index, ou first + count), base_vertex compris
@@ -7867,7 +7893,14 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
                 HLOG("vk", "vertex buffer not found: stream %u at 0x%llx ('%s')", st,
                      (unsigned long long)s.vb[st].addr, prog.label.c_str());
         }
+#ifdef __PROSPERO__
+        if (sans_saut_liaisons || st >= 32 || g.dyn.vb[st] != b || g.dyn.vbo[st] != o) {
+            vkCmdBindVertexBuffers(g.cb, st, 1, &b, &o);
+            if (st < 32) g.dyn.vb[st] = b, g.dyn.vbo[st] = o;
+        }
+#else
         vkCmdBindVertexBuffers(g.cb, st, 1, &b, &o);
+#endif
     }
     // ---- état dynamique
     VkViewport vp;
@@ -7937,7 +7970,14 @@ void draw_verrouille(const DrawCall& d, DrawTimer& dtm) {
             prof_end(pq, "(draw skipped)", "skipped");
             return;
         }
+#ifdef __PROSPERO__
+        if (sans_saut_liaisons || g.dyn.ib != b || g.dyn.ibo != o || g.dyn.ibt != (int)d.index_type) {
+            vkCmdBindIndexBuffer(g.cb, b, o, d.index_type == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+            g.dyn.ib = b, g.dyn.ibo = o, g.dyn.ibt = (int)d.index_type;
+        }
+#else
         vkCmdBindIndexBuffer(g.cb, b, o, d.index_type == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+#endif
         vkCmdDrawIndexed(g.cb, d.count, d.instances, 0, d.base_vertex, d.base_instance);
     }
     if (pq >= 0) {   // sans fragment shader : le vertex shader identifie le programme (20 variantes du même fichier)
@@ -9041,6 +9081,7 @@ bool present(uint64_t texkey, uint64_t frame, const int32_t* crop) {
     // Menu en jeu (menu.h, F1), compteur d'images : par-dessus l'image du jeu, à la taille de la fenêtre. L'image
     // d'écran est en TRANSFER_DST_OPTIMAL avant et après ; rien n'est enregistré quand rien ne se montre.
     if (have) menu::vk::presenter(g.cb, idx, g.scext.width, g.scext.height);
+    g.dyn = Vk::Dyn{};   // le menu (ImGui) lie ses propres pipeline, jeux et tampons dans ce tampon de commandes
     ib.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     ib.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     ib.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
