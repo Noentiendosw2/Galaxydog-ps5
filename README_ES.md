@@ -3,6 +3,12 @@
 **Star Fox (Nintendo Switch 2) como una aplicación nativa de PlayStation 5, armada en tu PC a partir de tu propia copia
 del juego, con un builder de una sola ventana para Windows.**
 
+| | |
+|---|---|
+| **Juego** | Star Fox — Nintendo Switch 2 · ID del programa **`0400E88025B1A000`** · actualización **2.0.0** (`.nup`) |
+| **Título en la PS5** | StarFox Remake PS5 · `SFRC00002` |
+| **Probado hasta ahora en** | **PS5 base (Slim), firmware 13.00**, con kstuff, ShadowMountPlus y elfldr. Otros firmwares y la PS5 Pro todavía no se han probado. |
+
 > 🌐 **Language / Idioma:** [English (`README.md`)](README.md) · **Español (`README_ES.md`)**
 
 > [!IMPORTANT]
@@ -83,7 +89,7 @@ no explica cómo prepararla.
 | **Sistema** | Windows 10 u 11 de 64 bits. |
 | **Memoria** | 16 GB recomendados; con menos funciona, más lento (compila menos archivos a la vez). |
 | **Disco** | Unos 12 GB libres donde esté el builder (7 GB son sus archivos de trabajo, que puedes borrar después). |
-| **Tiempo** | 20 a 90 minutos la primera vez, según el PC (24 minutos en uno de 12 núcleos y 32 GB). |
+| **Tiempo** | Depende mucho del PC. Unos **25 minutos en un PC de escritorio moderno** (Ryzen 5 7500F, 32 GB: 7 archivos compilados a la vez). **3 horas o más en un notebook de bajo consumo** (Ryzen 5 5500U, 12 GB: 2–3 a la vez, y su procesador de 15 W baja la velocidad cuando trabajan todos los núcleos). Enchufado, en máximo rendimiento y con los demás programas cerrados, va más rápido. |
 | **Internet** | Solo para descargar el builder. El armado no descarga nada. |
 
 El builder trae su propio compilador (LLVM 18), Python, compilador de shaders y las partes del título ya preparadas:
@@ -106,7 +112,7 @@ El builder trae su propio compilador (LLVM 18), Python, compilador de shaders y 
 | 2. Tu copia | comprueba que sea Star Fox 2.0.0 y extrae el programa del juego |
 | 3. El código del juego | traduce el código ARM64 a C++ (~900 archivos, unos 2 minutos) |
 | 4. Los shaders | saca de tu copia los 2.380 shaders del juego y los traduce a SPIR-V (1 a 2 minutos) |
-| 5. Compilar para la PS5 | el paso largo (15 a 60 minutos) |
+| 5. Compilar para la PS5 | el paso largo (unos 20 minutos en un PC de escritorio moderno, horas en un notebook de bajo consumo) |
 | 6. El eboot | enlaza y revisa el ejecutable de la consola |
 | 7. La carpeta del título | lo firma y arma `SFRC00002` con tu ícono, fondo y música |
 

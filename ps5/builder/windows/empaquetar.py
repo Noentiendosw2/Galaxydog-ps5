@@ -47,7 +47,7 @@ PASOS
   2. Abre Galaxydog-PS5-Builder.exe.
   3. En "Tu copia (.nup)" elige tu copia. En "Crear la carpeta en" elige dónde dejar el resultado (por defecto, junto
      a tu copia).
-  4. Aprieta "Armar" y espera: la primera vez tarda entre 20 y 90 minutos, según el PC. Si algo falla, el mensaje dice
+  4. Aprieta "Armar" y espera: la primera vez tarda unos 25 minutos en un PC de escritorio moderno y 3 horas o más en un notebook de bajo consumo. Si algo falla, el mensaje dice
      qué pasó; corrígelo y vuelve a apretar "Armar": los pasos ya hechos se saltan.
   5. Al final se abre la carpeta con SFRC00002, lista para copiar a la PS5.
 

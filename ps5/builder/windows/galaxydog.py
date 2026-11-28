@@ -266,7 +266,7 @@ def shaders(info, copia, jobs):
 
 # ------------------------------------------------------------------------------------------------ 4. compilación
 def compilar(info, lotes, jobs):
-    paso("5/7 compilación para PS5 (la primera vez: 15 a 60 min)")
+    paso("5/7 compilación para PS5 (el paso largo: ~20 min en un PC de escritorio, horas en un notebook)")
     clang = herramienta("llvm", "bin", "clang.exe")
     banderas = [poner(x, KIT) for x in info["banderas_ps5"] + info["banderas_juego"]]
     optnone = {e.split(":")[0]: e.split(":")[1] for e in info["optnone"]}

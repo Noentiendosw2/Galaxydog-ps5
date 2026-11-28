@@ -3,6 +3,12 @@
 **Star Fox (Nintendo Switch 2) as a native PlayStation 5 application, built on your PC from your own copy of the game,
 with a one-window builder for Windows.**
 
+| | |
+|---|---|
+| **Game** | Star Fox — Nintendo Switch 2 · program ID **`0400E88025B1A000`** · update **2.0.0** (`.nup`) |
+| **PS5 title** | StarFox Remake PS5 · `SFRC00002` |
+| **Tested so far on** | **base PS5 (Slim), firmware 13.00**, with kstuff, ShadowMountPlus and elfldr. Other firmwares and the PS5 Pro are not tested yet. |
+
 > 🌐 **Language / Idioma:** **English (`README.md`)** · [Español (`README_ES.md`)](README_ES.md)
 
 > [!IMPORTANT]
@@ -82,7 +88,7 @@ repository does not explain how to set that up.
 | **System** | 64-bit Windows 10 or 11. |
 | **Memory** | 16 GB recommended; it works with less, more slowly (it compiles fewer files at once). |
 | **Storage** | About 12 GB free where the builder is (7 GB of its work files, which you can delete afterwards). |
-| **Time** | 20 to 90 minutes the first time, depending on the PC (24 minutes on a 12-core PC with 32 GB). |
+| **Time** | Depends a lot on the PC. About **25 minutes on a modern desktop** (Ryzen 5 7500F, 32 GB: 7 files compiled at once). **3 hours or more on a low-power laptop** (Ryzen 5 5500U, 12 GB: 2–3 at once, and its 15 W processor slows down when every core works). Plugged in, on maximum performance, with other programs closed, it goes faster. |
 | **Internet** | Only to download the builder. The build itself downloads nothing. |
 
 The builder carries its own compiler (LLVM 18), Python, shader compiler and the ready-built parts of the title:
@@ -105,7 +111,7 @@ The builder carries its own compiler (LLVM 18), Python, shader compiler and the 
 | 2. Your copy | checks it is Star Fox 2.0.0 and extracts the game's program |
 | 3. The game's code | translates the ARM64 code to C++ (~900 files, about 2 minutes) |
 | 4. The shaders | takes the game's 2,380 shaders from your copy and translates them to SPIR-V (about 1–2 minutes) |
-| 5. Compile for the PS5 | the long step (15 to 60 minutes) |
+| 5. Compile for the PS5 | the long step (about 20 minutes on a modern desktop, hours on a low-power laptop) |
 | 6. The eboot | links and checks the console executable |
 | 7. The title folder | signs it and lays out `SFRC00002` with your icon, background and music |
 

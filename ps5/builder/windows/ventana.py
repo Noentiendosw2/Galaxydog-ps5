@@ -103,7 +103,7 @@ class Ventana:
             self.marcas.append((m, l))
         self.barra = ttk.Progressbar(p, style="Barra.Horizontal.TProgressbar", maximum=1000)
         self.barra.pack(fill="x", pady=(12, 6))
-        self.estado = tk.Label(p, text="Elige tu copia y aprieta «Armar». La primera vez tarda entre 20 y 90 minutos.",
+        self.estado = tk.Label(p, text="Elige tu copia y aprieta «Armar». La primera vez: ~25 min en un PC de escritorio, 3 h o más en un notebook.",
                                bg=PANEL, fg=TENUE, font=("Segoe UI", 10), anchor="w", justify="left", wraplength=680)
         self.estado.pack(fill="x")
         self.registro = tk.Text(p, height=9, bg="#12141a", fg="#c9d1d9", insertbackground=TEXTO, relief="flat",
