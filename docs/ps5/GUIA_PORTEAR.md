@@ -76,7 +76,11 @@ work/*.bin (imágenes del juego) + sce_sys (arte) ──────────
 4. **Memoria y pilas**: copiar `memoire_ps5.cpp` y `fibre_ps5.*`; ajustar a cómo el runtime pide memoria.
 5. **Enlace**: `enlazar.sh` (receta de PS5_Vulkan, débiles a 0, ninguna importación nula, chequeo de memoria flexible).
 6. **Probar con klog** (klogsrv): cada falla trae dirección y `rip`; con el `.map` del enlace se ubica la función.
-7. **Medir antes de optimizar**: `SFX_PS5_MESURE=1` muestra por segundo qué espera a qué. En este port el freno fue
+7. **Shaders creados en ejecución**: abrir una vez la versión de PC con el vaciado de shaders activo y pasar la carpeta
+   de vaciados a `recomp/shaders/buscar_shaders.py`: dice en qué entradas de la romfs están (en Star Fox, una
+   biblioteca `VIPR`) y con qué cabecera, para enseñarle ese formato al extractor. Así el builder no necesita abrir el
+   juego.
+8. **Medir antes de optimizar**: `SFX_PS5_MESURE=1` muestra por segundo qué espera a qué. En este port el freno fue
    la traducción de comandos gráficos en la CPU.
 
 ## 5. Para una IA que continúe el trabajo

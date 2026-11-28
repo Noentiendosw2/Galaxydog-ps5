@@ -1,331 +1,252 @@
-# SpaceAnimalsRecomp — StarFox Remake [recompiled]
+# Galaxydog PS5 — StarFox Remake PS5 (`SFRC00002`)
+
+**Star Fox (Nintendo Switch 2) as a native PlayStation 5 application, built on your PC from your own copy of the game,
+with a one-window builder for Windows.**
+
+> 🌐 **Language / Idioma:** **English (`README.md`)** · [Español (`README_ES.md`)](README_ES.md)
 
 > [!IMPORTANT]
-> **This project is made almost entirely with AI.** Nearly all of the code, tooling, reverse engineering and documentation
-> here is written by an AI (Anthropic's Claude, through Claude Code), directed, tested and reviewed by a human,
-> [SerenityG4K](https://github.com/SerenityG4K). If you don't trust code written by AI, you can simply ignore this project.
-> As with anything on the internet, you run the code at your own discretion.
-
-**SpaceAnimalsRecomp is a static recompilation of Star Fox (Nintendo Switch 2, update 2.0.0) into a native Windows
-application (and, since 1.2.0, an experimental Linux one): StarFox Remake [recompiled].** The game's ARM64 code is
-translated to C++ and compiled to x86-64 on your PC, the Switch 2 graphics API (NVN) runs on Vulkan, and the game's
-shaders are translated to SPIR-V. There is no emulation: the whole game runs as a native program. The goal is a full PC
-version of your own copy of the game: a launcher, PC display options, keyboard, mouse and controller, and the game's
-text and voices in any of its languages.
-
-> [!WARNING]
-> **Experimental project: it runs, but it is not optimized yet.** SpaceAnimalsRecomp is at the "it runs" stage. The whole
-> game can be finished from start to end: it has been played through completely several times, at 60 fps with sound,
-> subtitles, saving and loading, and it is rather stable. But it is far from fully optimized, and we test it mostly on
-> a powerful PC: **AMD Ryzen 7 9700X and NVIDIA GeForce RTX 5070 Ti** (and the Linux version on a laptop with an RTX
-> 3060). Your reports tell us how it runs everywhere else. Bugs can still happen: 80 of the game's 2,468 shader stages
-> are not translated yet, and 90 and 120 fps are not stable yet. If you find a bug, please report it on GitHub with your
-> hardware: every report helps.
-
-> [!TIP]
-> **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md). Open an issue before starting on something big, so we
-> don't work on the same thing twice. The developer notes (in French) in
-> [docs/DEV-NOTES-fr.md](docs/DEV-NOTES-fr.md) explain how every part works and how each bug was found.
+> **No game files here.** This repository and its builder contain no code, translated code, shaders, images, music or
+> keys from the game. Everything the builder makes comes from **your own copy** and is **for your own console only**:
+> never share, upload or distribute the `SFRC00002` folder, not even with someone who owns the game (they can build
+> their own). Star Fox is © Nintendo. This is an unofficial fan project, not affiliated with Nintendo or Sony, and
+> piracy is not supported in any way.
 
 > [!NOTE]
-> **No game files are included.** SpaceAnimalsRecomp needs your own legally obtained copy of Star Fox for Nintendo Switch 2,
-> updated to version 2.0.0, dumped from your own console as a `.nup` file. This project does not include, and will not
-> provide, game files, keys, firmware, dumping or decryption tools, or instructions on how to obtain any of them.
-> SpaceAnimalsRecomp never decrypts anything: it only reads the file you already have, and never modifies it. The
-> recompilation of the game code happens locally, on your machine, from your file.
+> **Made with AI, like the project it ports.** The PS5 port, its builder and these documents were written by an AI
+> (Anthropic's Claude, through Claude Code), directed and tested on a real console by a human. The PC project it is
+> based on, [SpaceAnimalsRecomp](https://github.com/SerenityG4K/SpaceAnimalsRecomp), was made the same way.
 
-## Before you report a bug
+---
 
-- Use the latest release: the launcher tells you when there is a new one.
-- Search the [existing issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues) first.
-- Say which CPU and GPU you use (and your GPU driver version), and Windows or Linux: we can only test a few setups.
-- Click **BUG REPORT** in the launcher and attach the `SpaceAnimalsRecomp-bug-report.zip` it makes: it has your
-  hardware and all the logs, without your user name and without anything from the game.
-- No launcher window (or no button)? Attach the logs by hand, all in `recomp\build\full\` next to `lanceur.exe`:
-  - `recomp_run.log` for a game bug (the game writes a new one at each start, so take it right after the bug;
-    the launcher keeps the previous one as `recomp_run_precedent.log`);
-  - `preparation.log` for a build problem;
-  - `precompile.log` for a shader compilation problem;
-  - `lanceur.log`, next to `lanceur.exe`, for a launcher problem.
-- Crash or graphics bug? Tell us where in the game it happens, and attach your save if you can (close the game and
-  zip `%APPDATA%\SpaceAnimalsRecomp\save`, or `~/.local/share/SpaceAnimalsRecomp/save` on Linux).
+## Credits & Acknowledgments
 
-## Getting started
+* **[SerenityG4K](https://github.com/SerenityG4K) — [SpaceAnimalsRecomp](https://github.com/SerenityG4K/SpaceAnimalsRecomp):**
+  the static recompilation of Star Fox, its runtime (NVN on Vulkan), the shader translator. Almost all of the work.
+* **[Mihawk-99](https://github.com/mihawk-99):** RADV (Mesa's Vulkan driver) on the PS5, the link recipe and the
+  console executable tools ([PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan), [PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa),
+  [PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK)).
+* **[morpheus302](https://github.com/morpheus302) — [PS5_Grapnel](https://github.com/morpheus302/PS5_Grapnel)** and the
+  Longshot PS5 ports (**[heydemoura](https://github.com/heydemoura/PS5_Longshot)**, **[yeistark](https://github.com/yeistark/Longshot_ps5)**
+  and others): memory, stacks, fibers, clock and GPU stability on the console, the RADV patches, and the builder model
+  this one follows.
 
-You need:
+The full list is under [References](#references).
 
-- Windows 10 or 11, 64-bit;
-- a CPU with AVX2 (2013 or newer);
-- a GPU with a Vulkan 1.3 driver (tested on NVIDIA; AMD support improved in 1.0.3; Intel is untested);
-- about 6 GB of free disk space during the build;
-- **memory: 32 GB of RAM recommended.** Since 1.0.3 the game uses much less memory; with 16 GB, close other programs
-  (another game, the browser…) before playing. The launcher warns you when less than 10 GB is free. 16 GB players:
-  please tell us how it goes in [#5](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues/5).
+---
 
-We test it mostly on a powerful PC (AMD Ryzen 7 9700X, NVIDIA GeForce RTX 5070 Ti). The project is experimental and
-not fully optimized yet, so a less powerful PC may not reach a steady 60 fps.
+## What to expect
 
-**About performance**: on Switch 2, the game needs DLSS to run smoothly: it draws at a lower resolution and DLSS
-upscales the picture. By default SpaceAnimalsRecomp draws everything at native resolution: the picture is sharper, but
-it needs a lot more power from your graphics card. Since 1.1.0, **GRAPHICS** in the launcher has a lower 3D rendering
-scale, AMD FSR (all cards) and NVIDIA DLSS (RTX cards), all experimental. They help when your graphics card is what
-holds the game back.
+Tested on a **base PS5 (Slim), firmware 13.00**, the whole game from start to end (one 63-minute session with no crash).
 
-**Handheld PCs:** the Steam Deck can use the Linux version (see [Linux](#linux-experimental) below). Other handhelds
-such as the Lenovo Legion Go or ASUS ROG Ally are not tested yet. Feedback is welcome in the
-[Issues](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues).
+| | |
+|---|---|
+| **Frame rate** | **60 fps** almost all the time. In Corneria's two busiest stretches it dips for a moment to 38–45 and recovers quickly; the other levels stay practically always at 60. The limit is the processor (the game and the translation of its graphics commands run one after the other), not the resolution. |
+| **Resolution** | 1080p, **1440p (recommended)** or 4K, chosen in the in-game menu. |
+| **Controls** | DualSense with rumble. Full sound, saving and loading, every game language. |
+| **First start** | The console prepares the graphics once: **2 to 3 minutes**, with a progress bar ("Relax, ..."). After that it opens in seconds. |
+| **Consoles** | Base PS5 (Fat and Slim). The Pro is not tested yet. |
 
-1. Download `SpaceAnimalsRecomp-1.2.0-windows.zip` from [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases).
-   It bundles everything the build and the game need (Python, Clang, GCC, glslang, SDL3, and the FSR and DLSS
-   libraries): nothing else to install.
-2. Extract it to a folder you can write to, **not** Program Files, whose path has only Latin characters, for example
-   `C:\Games\StarFox`. Spaces are fine: the compiler is then copied once to `C:\ProgramData\StarFoxRecomp` (about 400 MB).
-3. Run `lanceur.exe`. Choose your copy (**COPY › choose**: your `.nup` file), then click **BUILD THE GAME**.
-   - The launcher checks that it is Star Fox 2.0.0 by the SHA-256 hashes in the file's index, without reading all 30 GB.
-   - It extracts the executables, recompiles the whole game code (about 20 to 30 minutes, the launcher stays usable),
-     links `recomp_main.exe` and translates the game's shaders.
-   - It then compiles every shader for your GPU, like recent PC games do on their first launch (about a minute), so
-     there is no shader compilation stutter in game. Nothing opens by itself during the build.
-4. Click **PLAY**. Under the button, choose **FULL SCREEN** or **WINDOWED** (Alt+Enter or F11 also switch in game).
-   **SETTINGS** has the game language (15 choices), resolution (up to 4K), frame rate, volume, update checks, the
-   game's location (**Move…**) and a desktop shortcut. **GRAPHICS** has the graphics card, the 3D rendering scale and
-   upscaling (FSR, or DLSS on NVIDIA RTX).
+---
 
-Your copy is never modified (read-only). The game's own icon is taken from your copy at build time and shown on
-`recomp_main.exe` (named "StarFox Remake" in the Task Manager); it is never distributed. The launcher's background clips, gameplay
-recorded by SerenityG4K, come with the Windows package.
+## Install and play
 
-### Updates
+The game is not distributed ready to play. The title is built **on your computer, from your own copy**, by
+**Galaxydog PS5 Builder**, then copied to the console.
 
-The launcher checks this repository's releases when it starts (you can turn it off in **SETTINGS**). When a new version
-is out, it asks you first; if you say yes, it downloads it, checks its SHA-256 hash, installs it and restarts. It then
-asks if you want to rebuild the game: some improvements require rebuilding the game. It only redoes the parts whose
-code changed. You can say no and keep playing; **REBUILD NOW ›** on the launcher's home page does it later. Your copy,
-your saves and your settings stay. Since 1.1.0, the update also downloads the FSR and DLSS libraries from AMD's and
-NVIDIA's official repositories, with their SHA-256 hashes checked.
+### Download the builder
 
-### Shader precompilation
+From this repository's [Releases page](../../releases/latest):
 
-Every one of the game's 2,388 translated shaders is compiled for your GPU once, on the first launch, and again only after a GPU
-driver update. SpaceAnimalsRecomp uses Vulkan graphics pipeline libraries (`VK_EXT_graphics_pipeline_library`): each
-shader is compiled on its own, ahead of time, and a draw only links precompiled pieces, which takes a fraction of a
-millisecond. The result is kept in `recomp\build\full\pipelines.cache`. Deleting it only means compiling again on the next
-launch. On a GPU without pipeline libraries, shaders are compiled the first time they are drawn, then kept in the same
-cache.
+| Your computer | File |
+|---|---|
+| **Windows 10/11 (x64)** | `Galaxydog-PS5-Builder-<version>-windows-x64.zip` — a portable folder, no installer (~200 MB, ~650 MB unpacked) |
+| **Linux (x64)** | no package: build from source with `ps5/builder/construir.sh` ([below](#build-from-source)) |
 
-2,308 of them come from the shader archive of your copy. The other 80 (72 of them compute shaders) are created by the
-game when it starts, from elsewhere in your copy: the build runs the game for a few seconds in the background, without a window, to collect them, then
-translates and compiles them too.
+Each file has a `.sha256` beside it.
 
-### Linux (experimental)
+### What you need
 
-Since 1.2.0 there is a native Linux version (thanks to Elenedeath), with the same launcher. It needs a 64-bit x86 PC
-with AVX2, a Vulkan 1.3 driver (Mesa or NVIDIA) and glibc 2.31 or newer (Ubuntu 20.04, Debian 11 or newer). It has
-been tried on Linux Mint (X11, NVIDIA and AMD), and by Elenedeath on the Steam Deck. Wayland hasn't been tried yet.
+**Your game copy:** Star Fox (Nintendo Switch 2), program `0400E88025B1A000`, **update 2.0.0**, as a `.nup` file.
+Other versions are not supported. The same file is used twice: the builder reads the game from it on your computer,
+and the console reads the game's data from it while you play.
 
-1. Download `SpaceAnimalsRecomp-1.2.0-x86_64.AppImage` from
-   [Releases](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases), make it executable
-   (`chmod +x SpaceAnimalsRecomp-1.2.0-x86_64.AppImage`) and run it. On Debian, Ubuntu or Mint you can install the
-   `.deb` instead (`sudo apt install ./spaceanimalsrecomp_1.2.0_amd64.deb`), then start **StarFox Remake [recompiled]**
-   from the applications menu, or run `spaceanimalsrecomp`.
-2. Choose your copy and build the game, as on Windows. It can take longer than on Windows (about 45 minutes on a
-   6-core laptop).
+**A PlayStation 5 that runs homebrew:** a jailbroken console with the payloads **`kstuff`**, **`ShadowMountPlus`**
+(latest version) and **`elfldr`**, and a way to copy files to it (USB, `ftpsrv` or another FTP server). This
+repository does not explain how to set that up.
 
-What's different on Linux:
+**A computer to build on:**
 
-- DLSS works on NVIDIA RTX cards with NVIDIA's driver (DLAA and Quality tried so far); FSR is not available yet.
-- The launcher doesn't update or move the game: download the new AppImage or `.deb` instead.
-- The mouse mode is Windows only for now.
-- No background clips in the launcher for now.
-- The build and your settings are in `~/.local/share/SpaceAnimalsRecomp/app`, your saves in
-  `~/.local/share/SpaceAnimalsRecomp/save`.
-- Uninstalling: **UNINSTALL** in the launcher for the AppImage. For the `.deb`, `sudo apt remove spaceanimalsrecomp`
-  removes the program, but the build, your settings and your saves stay in `~/.local/share/SpaceAnimalsRecomp`
-  (several GB): delete that folder yourself if you want them gone.
-- On the Steam Deck, Elenedeath advises turning off **Fog** in **GRAPHICS** and using 75 % 3D rendering for a
-  smoother prologue.
-- A too-bright picture was reported on some setups ([#21](https://github.com/SerenityG4K/SpaceAnimalsRecomp/issues/21)):
-  if you see it, a bug report there helps.
+| | |
+|---|---|
+| **System** | 64-bit Windows 10 or 11. |
+| **Memory** | 16 GB recommended; it works with less, more slowly (it compiles fewer files at once). |
+| **Storage** | About 12 GB free where the builder is (7 GB of its work files, which you can delete afterwards). |
+| **Time** | 20 to 90 minutes the first time, depending on the PC (24 minutes on a 12-core PC with 32 GB). |
+| **Internet** | Only to download the builder. The build itself downloads nothing. |
 
-## Where are my saves?
+The builder carries its own compiler (LLVM 18), Python, shader compiler and the ready-built parts of the title:
+**there is nothing else to install**, and you don't need the PC version of SpaceAnimalsRecomp.
 
-In `%APPDATA%\SpaceAnimalsRecomp\save` (since 1.0.3; saves from an older version are copied there the first time),
-or `~/.local/share/SpaceAnimalsRecomp/save` on Linux.
-They stay if you reinstall or move SpaceAnimalsRecomp. A backup is made before every build and update; to make your
-own, close the game and copy the whole `save` folder.
+### Build the title
 
-## Uninstalling
+1. **Unpack the whole zip** into a folder (for example `C:\Galaxydog`). Keep the folder whole: the program needs what
+   is beside it.
+2. **Start `Galaxydog-PS5-Builder.exe`.** Windows may show *"Windows protected your PC"*: the program is not
+   code-signed. Click **More info → Run anyway**.
+3. **Tu copia (.nup):** choose your copy.
+4. **Crear la carpeta en:** choose where to make the title folder (by default, next to your copy).
+5. Press **Armar** (Build). The window ticks its seven steps and shows a progress bar; **Mostrar el registro** shows
+   the log.
 
-Click **UNINSTALL** on the launcher's build page, or run `uninstall.bat`. It removes everything SpaceAnimalsRecomp put on
-your PC (the install folder, the build, the compiler copy in `C:\ProgramData\StarFoxRecomp`, temporary files and
-logs). It never touches your copy of the game, and keeps your saves unless you ask it to remove them.
+| Step | What it does |
+|---|---|
+| 1. This PC | memory, disk, how many files to compile at once |
+| 2. Your copy | checks it is Star Fox 2.0.0 and extracts the game's program |
+| 3. The game's code | translates the ARM64 code to C++ (~900 files, about 2 minutes) |
+| 4. The shaders | takes the game's 2,380 shaders from your copy and translates them to SPIR-V (about 1–2 minutes) |
+| 5. Compile for the PS5 | the long step (15 to 60 minutes) |
+| 6. The eboot | links and checks the console executable |
+| 7. The title folder | signs it and lays out `SFRC00002` with your icon, background and music |
 
-## What you need
+When it ends, the folder with **`SFRC00002`** opens. If something fails, the window says what happened; fix it and
+press **Armar** again: steps already done are skipped.
 
-- Your own Star Fox for Nintendo Switch 2 (cartridge or digital) with its **2.0.0 update** (v131072), dumped from your own
-  console as a single `.nup` file (title ID `0400E88025B1A000`). The launcher tells you if the file isn't the right
-  game or version.
-- Windows 10 or 11 (or Linux, experimental) on x86-64 with AVX2, a GPU with Vulkan 1.3, and 32 GB of RAM
-  (recommended).
+### Put it on the console
 
-## Status
+1. Copy the whole **`SFRC00002`** folder to where **ShadowMountPlus** finds your games.
+2. Copy your game copy to **`/data/starfox/`** (any name ending in `.nup`; make the folder if it isn't there).
+3. Start **StarFox Remake PS5** from the home screen. The first start prepares the graphics (2 to 3 minutes).
 
-Estimates of where each part stands. "Tested in game" is how much of the game has been played through on
-SpaceAnimalsRecomp so far.
+```text
+/data/
+└── starfox/                          <-- made by you; the title keeps its data here
+    ├── Star Fox [0400E88025B1A000].nup   <-- ★ your copy (any name ending in .nup)
+    ├── recomp.ini                    <-- your in-game settings (made on first start)
+    ├── SpaceAnimalsRecomp/save/      <-- ★ your saves (back them up!)
+    ├── radv-shader-cache/            <-- the graphics prepared on first start (safe to delete)
+    ├── starfox_env.txt               <-- optional advanced settings (see below)
+    └── recomp_run.log                <-- what the title wrote about its last run
 
-|   | Part | Progress | What it means |
-|---|---|---|---|
-| ✅ | Recompiler | 100% | The whole game (main, sdk and the four subsdk modules) recompiles from ARM64 to C++ and native x86-64 |
-| ✅ | Launcher and game setup | 100% | Copy check by SHA-256, extraction, code build, link and shader translation, all from your own file, with progress and logs |
-| 🔧 | Shader translation | 97% | 2,388 of the game's 2,468 shader stages translate to SPIR-V; 80 are left to translate |
-| ✅ | Shader precompilation | 100% | Every shader compiled for your GPU on the first launch: no compilation stutter in game |
-| ✅ | Text and voice languages | 100% | Any of the game's 15 languages (Automatic follows Windows) |
-| ✅ | Sound | 100% | The game's audio, mixed by its own audio engine |
-| ✅ | Display | 100% | Full screen (borderless) or windowed, from the launcher or in game (Alt+Enter, F11); resolution up to 4K |
-| ✅ | Updates | 100% | The launcher asks before installing; only the parts that changed are rebuilt |
-| 🔧 | Frame rate | 90% | A steady 60 fps; 90 and 120 fps are not stable yet (55 to 118 fps in Corneria at 120 for now) |
-| 🔧 | Horizon OS services | 90% | Threads, files, controllers, applets, time and audio: everything the game has used so far |
-| 🔧 | Graphics (NVN on Vulkan) | 90% | The whole game draws correctly on NVIDIA; AMD support improved in 1.0.3; Intel is untested |
-| 🔧 | Controls | 90% | Keyboard and controllers (Xbox, PlayStation, Switch Pro, Joy-Con), all remappable in the launcher or in game |
-| 🔧 | Mouse controls | 60% | Experimental since 1.2.0, Windows only: the game's own mouse mode, with the PC mouse |
-| 🔧 | In-game menu | 70% | Since 1.2.0: F1, Insert, or Guide on a controller; settings without going back to the launcher |
-| 🔧 | Linux | 60% | Experimental since 1.2.0: AppImage and `.deb`, Steam Deck included; DLSS on NVIDIA RTX, no FSR yet |
-| 🔧 | Tested in game | 90% | The whole game has been finished several times, and it is rather stable: report what breaks |
-| 🔧 | NVIDIA DLSS | 70% | Experimental since 1.1.0, RTX cards only: DLAA or upscaling, DLSS 4 or 4.5 model |
-| 🔧 | AMD FSR | 70% | Experimental since 1.1.0, all cards: FSR 3.1, or FSR 4 on some Radeon cards (FSR 4 untested so far) |
-| 🗺️ | Frame generation | 0% | Planned: generated frames between the ones the game draws, for a higher frame rate on screen |
-| 🗺️ | Mod support | 0% | Planned: loading mods, managed from the launcher |
-| 🗺️ | Online play | 0% | Planned: the game's online modes |
-| 🗺️ | amiibo | 0% | Planned: the game's amiibo features |
-| 🗺️ | Several controllers at once | 0% | Planned |
-| 🗺️ | Ultrawide (21:9, 32:9) | 0% | Possibly feasible, not started (asked for in #2) |
-| 🗺️ | HDR | 0% | Planned: the game has HDR built in, it has to be turned on for PC screens (asked for in #30) |
-| 🗺️ | 5.1 surround sound | 0% | Planned, as an experimental option: the game already mixes in 5.1 (asked for in #28) |
+SFRC00002/                            <-- the folder built by the builder (where ShadowMountPlus finds it)
+├── eboot.bin                         <-- the game, compiled for the PS5
+├── sce_sys/                          <-- icon, background, music, param.json
+├── sce_module/libc.prx
+├── work/                             <-- the game's program images (from your copy)
+├── recomp/build/full/                <-- shaders (shader_cache/), manifest, default settings
+└── starfox_env.txt                   <-- advanced settings template
+```
 
-✅ done · 🔧 in progress · 🗺️ roadmap
+If the console says **"An error has occurred"** when you open it right after copying new files, restart the console:
+ShadowMountPlus didn't mount the folder again.
 
-## Controls
+### Updating
 
-Xbox, PlayStation (DualShock 4, DualSense), Switch Pro and Joy-Con controllers work, USB or Bluetooth (since 1.1.0;
-Switch 2 controllers are not supported yet). Controller buttons follow the position on the pad (the Switch's A is the
-Xbox B, and so on). The keys and buttons below are the default ones. You can change them on the launcher's
-**CONTROLS** page:
+Build again with the new builder and copy the new `SFRC00002` over the old one. Your saves and settings are in
+`/data/starfox/` and are kept.
 
-- **KEYBOARD**: pick **WASD (QWERTY)** or **ZQSD (AZERTY)**, or click a key's box and press the key you want;
-- **CONTROLLER**: click a button, then press the new one or click it on the drawing of your controller.
+---
 
-Changes apply the next time you start the game. In game, **F1** or **Insert** (on a controller, the Guide button, or
-Back and Start together) opens a menu where you can change them right away, along with the window mode, volume and
-other settings; **Quit the game** is there too.
+## Customization: your icon, background and music
 
-**Mouse mode** (experimental, Windows only, since 1.2.0): turn it on in **CONTROLS › MOUSE**. The PC mouse then works
-like the Joy-Con 2 mouse on the console, and the game switches to mouse aiming by itself. Each mouse button and the
-wheel can do any action, and keys can use Ctrl, Shift or Alt. In windowed mode, click in the picture to capture the
-cursor; **F9** (or Alt+Tab) frees it.
+**By default the title uses generic art and music made for this project** (a galaxy with four ships, and a calm space
+theme), because the game's own art and music are copyrighted and can't be shipped. If your copy carries the official
+icon in its metadata, the builder uses it. To use your own, put your files in the **`personalizar`** folder next to
+`Galaxydog-PS5-Builder.exe` and press **Armar** again (only the last step is redone: a few minutes):
 
-**The launcher with a controller** (since 1.2.0): D-pad or left stick to move, A to click, B to go back, Start to
-play, LB and RB to switch tabs.
-
-| Switch | Keyboard | Xbox controller |
+| File (in `personalizar\`) | What it is | Format |
 |---|---|---|
-| A | C or Enter | B |
-| B | X or Backspace | A |
-| X | V | Y |
-| Y | Z | X |
-| L | Q | LB |
-| R | E | RB |
-| ZL | R | LT |
-| ZR | T | RT |
-| + | M or Esc | Start |
-| − | N or Tab | Back |
-| Left stick (click) | W A S D (F) | Left stick |
-| Right stick (click) | I J K L (H) | Right stick |
-| D-pad | Arrow keys | D-pad |
+| `icono.png` (or `.jpg`, `.webp`) | the icon on the PS5 home screen | any size; center-cropped to a square, saved at 512×512 |
+| `fondo.png` (or `.jpg`, `.webp`) | the background when the game is selected and while it opens | ideally 16:9 (1920×1080 or 3840×2160); center-cropped, saved at 4K (BC7 DDS) |
+| `musica.at9` | the music when the game is selected | **ATRAC9**, 48 kHz, stereo, up to ~85 s and 2 MB |
 
-## Building from source
+About the music: the PS5 **only** accepts ATRAC9 (`.at9`). An `.mp3`, `.wav`, `.ogg` or `.at3` (ATRAC3plus) won't
+work, even renamed, and 44.1 kHz won't either. Convert your audio with an ATRAC9 encoder at **48 kHz** (not included:
+it isn't free). The builder adds the loop marker itself. Tip: let the end blend into the start, so the loop isn't
+abrupt.
 
-On Windows (for Linux, see [docs/LINUX.md](docs/LINUX.md)):
+The console caches the icon, background and music: if you change them, the old ones may show until you restart the
+console. Only use images and music you have the right to use, and never upload them here.
 
-1. Clone the repository, then get the toolchain (Python 3.13 with zstandard, lz4 and capstone; GCC 16.2 from WinLibs;
-   glslang 16.6), downloaded from their official sources with their SHA-256 hashes checked, into `recomp\outils`:
-   `python recomp\launcher\outils.py`. MSYS2 UCRT64 with the same tools works too.
-2. Build the launcher: `python recomp\launcher\construire.py` (it writes `lanceur.exe` at the root of the repository,
-   next to `recomp`, as in the release package).
-3. Run `lanceur.exe` and build the game from it, or from a shell:
-   `python -u recomp\launcher\preparer.py --copie "<your copy>.nup"`.
-4. To make release archives: `python recomp\launcher\paquet.py <output folder>`.
+---
 
-The developer notes (in French), with everything learned about the game, NVN and the Switch 2 along the way, and the
-debugging switches (`RECOMP_*` environment variables), are in [docs/DEV-NOTES-fr.md](docs/DEV-NOTES-fr.md).
+## In-game menu
 
-## Respect copyright
+**Touch pad + OPTIONS** opens the menu (the PS and Create buttons belong to the system): resolution, language,
+rumble, show fps and more. Changes that need a restart say so and close the game; start it again. Settings are kept in
+`/data/starfox/recomp.ini`.
 
-- Star Fox is © Nintendo. This is a fan project. It is not affiliated with, endorsed by or sponsored by Nintendo.
-  Nintendo Switch and Star Fox are trademarks of Nintendo.
-- This repository contains no game files, no game code (also not the C++ code the recompiler generates from it), no
-  assets, no keys, and release builds won't either.
-- The game code you generate and the build made from it contain Nintendo's code. They are for your own use only:
-  don't share them, upload them or ship them.
-- Issues, pull requests or discussions that contain game files, keys, generated code or links to pirated copies will be
-  removed. Piracy is not supported in any way.
-- Follow the copyright laws of your country. Dumping a game you own for personal use is legal in some countries and not
-  in others; that is your responsibility.
+## Advanced settings
 
-## Credits
+`starfox_env.txt` (in the title folder, or a copy in `/data/starfox/`, which survives updates) takes diagnostic
+settings, explained inside the file: per-second performance measurement (`SFX_PS5_MESURE=1`) and switches that turn
+each optimization off. Normally none are needed.
 
-- **SerenityG4K**: creator and maintainer of SpaceAnimalsRecomp: direction, testing and review. Also the author of the
-  Star Fox Command native port, whose launcher inspired this one.
-- **Claude** (Anthropic), through Claude Code: code, tooling, reverse engineering and documentation, under SerenityG4K's
-  direction.
-- Contributors: **Elenedeath** (Linux version, faster shaders, smoother loading, launcher with a controller),
-  **sKuhLight** (mouse mode) and **razzamatazm** (in-game menu, after the one in MagicBeanDev's Switch 2
-  recompilations).
-- The static recompilation approach of [N64Recomp](https://github.com/N64Recomp/N64Recomp) and
-  [XenonRecomp](https://github.com/hedge-dev/XenonRecomp), which showed the way (no code from them is used).
-- The Switch homebrew community's documentation ([Switchbrew](https://switchbrew.org)).
-- Libraries and tools: [Capstone](https://www.capstone-engine.org) (BSD), [python-zstandard](https://github.com/indygreg/python-zstandard)
-  (BSD), [python-lz4](https://github.com/python-lz4/python-lz4) (BSD), [glslang](https://github.com/KhronosGroup/glslang)
-  (BSD-3-Clause and Apache 2.0), the Vulkan headers (Apache 2.0), [GCC](https://gcc.gnu.org) through
-  [WinLibs](https://winlibs.com) (GPL 3 with the GCC Runtime Library Exception), [Python](https://www.python.org) (PSF License),
-  [SDL](https://www.libsdl.org) (zlib), the [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)
-  (MIT), [NVIDIA DLSS](https://github.com/NVIDIA/DLSS) (NVIDIA's license), [Dear ImGui](https://github.com/ocornut/imgui)
-  (MIT), and on Linux [zig](https://ziglang.org) (MIT), [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (MIT),
-  [stb_image](https://github.com/nothings/stb) (MIT or public domain) and the Barlow font (OFL). This software uses
-  NVIDIA DLSS. The full notices are in `licences/THIRD_PARTY_NOTICES.txt`.
+## If something goes wrong
+
+- **The build stops with a message:** read it, fix what it says and press **Armar** again. The whole log is in the
+  builder's `trabajo\logs` folder.
+- **"your copy did not pass verification":** the file is not Star Fox with update 2.0.0, or not a `.nup`.
+- **"not enough disk space" / a compile stops for no clear reason:** free space, close other programs (memory), and
+  build again.
+- **Windows warns when the builder starts:** it is not code-signed (More info → Run anyway). Some antivirus programs
+  also ask about the compiler: it is LLVM's own `clang.exe`.
+- **"An error has occurred" (0x80940033) on the console:** restart the console after copying new files.
+- **The old icon or music still shows:** the console caches them; restart it.
+- **Without the window:** `Galaxydog-PS5-Builder.exe --cli --copia "<your copy>.nup" [--salida "<folder>"]`.
+
+---
+
+## How it works
+
+The game's ARM64 code is translated to C++ by SpaceAnimalsRecomp's recompiler and compiled for the PS5's processor
+(Zen 2) with clang 18. The Switch 2 graphics API (NVN) runs on Vulkan, which on the PS5 is RADV, Mesa's AMD driver,
+linked inside the executable. A thin PS5 layer (`recomp/runtime/os/ps5/`) gives the runtime what Windows or Linux
+gave it: memory, threads, fibers, clock, controller, sound and display. The game's 2,380 shaders are translated to
+SPIR-V on the PC and compiled for the GPU by the console on first start.
+
+- **[docs/ps5/LESSONS.md](docs/ps5/LESSONS.md)** — what we learned, for anyone porting another recompiled Switch / Switch 2 game to the PS5 (English).
+- **[docs/ps5/HISTORIA.md](docs/ps5/HISTORIA.md)** — the full story: every console test, what worked and what didn't, performance (Spanish).
+- **[docs/ps5/GUIA_PORTEAR.md](docs/ps5/GUIA_PORTEAR.md)** — how the port is built and how to port another game (Spanish).
+
+## Build from source
+
+On Linux x86-64 (Ubuntu 24.04; WSL2 works), from a clone of this repository's `ps5` branch:
+
+```bash
+sudo bash ps5/builder/construir.sh --instalar-paquetes                      # once
+bash ps5/builder/construir.sh --copia "<your copy>.nup"                     # the title folder, in ./salida
+bash ps5/builder/construir.sh --solo-kit <dir>                              # no game: the Windows builder's kit
+python3 ps5/builder/windows/empaquetar.py --kit <dir>                       # the Windows builder's zip
+```
+
+`construir.sh` downloads and builds every PS5 tool at pinned revisions (1 to 2 hours the first time), then does what
+the Windows builder does. `bash ps5/builder/construir.sh --help` explains its options.
+
+---
+
+## References
+
+| Project | Used for |
+|---|---|
+| [SerenityG4K/SpaceAnimalsRecomp](https://github.com/SerenityG4K/SpaceAnimalsRecomp) | the recompiler, runtime and shader translator this port is a fork of (its own README: [README.SpaceAnimalsRecomp.md](README.SpaceAnimalsRecomp.md)) |
+| [mihawk-99/PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) | RADV link recipe, `ps5-native-tool` (link and sign), `libc.prx`, the PS5 clang wrapper, `bc7enc_rdo` setup |
+| [mihawk-99/PS5_Mesa](https://github.com/mihawk-99/PS5_Mesa) | Mesa / RADV for the PS5 |
+| [mihawk-99/PS5_PayloadSDK](https://github.com/mihawk-99/PS5_PayloadSDK), [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk) | the PS5 SDK (headers, libraries, linker) |
+| [morpheus302/PS5_Grapnel](https://github.com/morpheus302/PS5_Grapnel) | 7 RADV stability patches, assembly fibers, lessons on memory and stacks |
+| [heydemoura/PS5_Longshot](https://github.com/heydemoura/PS5_Longshot), [yeistark/Longshot_ps5](https://github.com/yeistark/Longshot_ps5) | the portable builder model (kit, bundled Python and LLVM, launcher), the PS5 memory layer |
+| [llvm/llvm-project](https://github.com/llvm/llvm-project) 18.1.3 | clang and ld.lld, on Linux and Windows |
+| [KhronosGroup/glslang](https://github.com/KhronosGroup/glslang) 16.6.0 | GLSL → SPIR-V |
+| [astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone) | the builder's portable Python |
+| [richgel999/bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) | the background image's BC7 encoding |
+| [libsdl-org/SDL](https://github.com/libsdl-org/SDL) 3.4 (headers only), [Dear ImGui](https://github.com/ocornut/imgui), [zlib](https://github.com/madler/zlib) | the runtime's controller/sound interface, the in-game menu, compression |
 
 ## License
 
-SpaceAnimalsRecomp's own code is free software under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)),
-© 2026 SerenityG4K. You may use, study, share and modify it. Anything you distribute that is based on it must stay under the
-same license, with its source code, and keep the copyright notices and credit to SpaceAnimalsRecomp and SerenityG4K.
-Third-party components in `recomp/runtime/third_party/` keep their own licenses. The license covers this project's
-code only: it grants nothing for Nintendo's game, which you must supply yourself.
+**GPL-3.0**, like SpaceAnimalsRecomp ([LICENSE](LICENSE)). The PS5 port's changes are in `recomp/runtime/os/ps5/`,
+`ps5/`, `docs/ps5/` and a few runtime files (marked `__PROSPERO__`). The generic art and music in `ps5/arte/` are
+original to this project (made by `generar_arte.py` and `generar_musica.py`) and distributed under the same license.
+Third-party parts keep their own licenses (the builder's `kit/` carries them).
 
-**Additional permission (GPL-3.0 section 7) for NVIDIA DLSS.** If you modify SpaceAnimalsRecomp, or any covered work, by
-linking or combining it with NVIDIA DLSS (`nvngx_dlss.dll`, from the NVIDIA DLSS SDK), containing parts covered by the
-terms of NVIDIA's DLSS SDK license, the licensor of SpaceAnimalsRecomp grants you additional permission to convey the
-resulting work. NVIDIA DLSS is a separate work: the GPL does not apply to it, and it stays under NVIDIA's license. The
-AMD FSR libraries are under the MIT license, which is compatible with the GPL.
-
-The full Windows package (`-windows.zip`) also bundles, in its `outils` folder, the unmodified binaries of the build
-tools and of the libraries the game loads, under their own licenses. GCC and glslang are reduced to the files the build
-uses.
-
-- GCC 16.2.0, GNU Binutils 2.47 and MinGW-w64 14.0.0, from the
-  [WinLibs build](https://github.com/brechtsanders/winlibs_mingw/releases/tag/16.2.0posix-23.1.3-14.0.0-ucrt-r3)
-  (GPL 3, with the GCC Runtime Library Exception for the runtime libraries; MinGW-w64 under its own permissive licenses),
-  with the libraries the compiler uses: GMP, MPFR, MPC (LGPL 3), isl (MIT), libiconv, libintl (LGPL 2.1), zstd (BSD)
-  and zlib;
-- glslang 16.6.0 (BSD-3-Clause, Apache 2.0 and other free licenses);
-- Python 3.13.17 embeddable (PSF License), with zstandard 0.25.0, lz4 4.4.5 and capstone 5.0.7 (BSD);
-- SDL 3.4.20 (zlib), for controllers;
-- AMD FSR libraries from the FidelityFX SDK 2.4.0 (MIT);
-- NVIDIA DLSS (`nvngx_dlss.dll`, DLSS SDK 310.9.16). It is **not** free software and **not** under the GPL: it stays
-  under NVIDIA's license (`NVIDIA-DLSS-SDK-LICENSE.txt`), may only be used with this application, and may not be
-  modified or redistributed on its own. This software uses NVIDIA DLSS. NVIDIA, GeForce RTX and DLSS are trademarks
-  of NVIDIA Corporation.
-
-[`recomp/licences/THIRD_PARTY_NOTICES.txt`](recomp/licences/THIRD_PARTY_NOTICES.txt) lists every component with its exact
-version, its license and where to get its source code; the full license texts are next to it, in
-[`recomp/licences/`](recomp/licences/). Both are also at the root of every release package (`THIRD_PARTY_NOTICES.txt`
-and the `LICENCES` folder).
+Star Fox is a trademark of Nintendo. PlayStation is a trademark of Sony Interactive Entertainment. This project is not
+affiliated with or endorsed by either.
