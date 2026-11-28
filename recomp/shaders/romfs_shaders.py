@@ -31,6 +31,8 @@ import nup  # noqa: E402
 
 PKG_MAGIC = 0x19866891
 CTL_MAGIC = 0x98761234
+CTL_MAGIC_B = struct.pack("<I", CTL_MAGIC)
+VIPR_MAGIC = b"VIPR"
 
 
 class DataZip:
@@ -104,6 +106,28 @@ class DataZip:
         return bytes(out)
 
 
+def vipr_programmes(d):
+    """Programmes d'une bibliothèque « VIPR » de la romfs (port PS5, 2026-11-27).
+
+    Le jeu crée au démarrage 131 shaders absents des paquets (« shader inconnu » : 72 de calcul traduisibles et les 59
+    du réseau DLSS) ; le launcher les relevait en lançant le jeu sur le PC. Ils sont tous dans une seule entrée de
+    data.zip (contenu « patch », 18,7 Mo en 2.0.0) qui commence par « VIPR » : sections de contrôle NVN (0x98761234)
+    suivies de leur code, ctl[0x30] = début du code depuis la section de contrôle, ctl[0x38] = sa taille. Code, section
+    de contrôle (0x2000 octets, comme le vidage du runtime) et banque 1 identiques octet pour octet aux vidages faits
+    en jeu (vérifié sur les 72 traduisibles). Rend (code, ctl, cb1)."""
+    p = d.find(CTL_MAGIC_B)
+    while p >= 0:
+        if p + 0x48 <= len(d):
+            debut, taille = struct.unpack_from("<II", d, p + 0x30)[0], struct.unpack_from("<I", d, p + 0x38)[0]
+            c0, c1 = struct.unpack_from("<II", d, p + 0x40)
+            q = p + debut
+            if 0x48 <= debut <= 0x1000 and 0 < taille <= 0x100000 and q + taille <= len(d):
+                code = d[q:q + taille]
+                cb1 = d[q + c0:q + c1] if c1 > c0 >= taille and q + c1 <= len(d) and c1 - c0 <= 0x10000 else b""
+                yield code, d[p:p + 0x2000], cb1
+        p = d.find(CTL_MAGIC_B, p + 4)
+
+
 def stage_kind(code):
     sph0 = struct.unpack_from("<I", code, 0)[0]
     if (sph0 & 0x1f) in (1, 2) and ((sph0 >> 5) & 0x1f) == 4:
@@ -120,7 +144,7 @@ def main():
     dz = DataZip(a.nup)
     os.makedirs(a.out, exist_ok=True)
     known = {f[1:17] for f in os.listdir(a.out) if f.startswith("h") and f.endswith(".bin")}
-    n_pkg = n_new = n_err = 0
+    n_pkg = n_new = n_err = n_vipr = 0
     kinds = {}
     for ent in dz.entries:
         if ent[3] < 0x18 + 0xe0:
@@ -129,6 +153,21 @@ def main():
             head = dz.read(ent, limit=4)
         except lz4.block.LZ4BlockError:
             n_err += 1   # entrée à un autre format (rares) : pas un paquet de shader
+            continue
+        if head[:4] == VIPR_MAGIC:
+            for code, ctl, cb1 in vipr_programmes(dz.read(ent)):
+                n_vipr += 1
+                h = hashlib.sha1(code).hexdigest()[:16]
+                if h in known:
+                    continue
+                known.add(h)
+                n_new += 1
+                k = stage_kind(code)
+                kinds[k] = kinds.get(k, 0) + 1
+                open(os.path.join(a.out, f"h{h}_r.ctl"), "wb").write(ctl)
+                open(os.path.join(a.out, f"h{h}_r.bin"), "wb").write(code)
+                if cb1:
+                    open(os.path.join(a.out, f"h{h}_r.cb1"), "wb").write(cb1)
             continue
         if struct.unpack_from("<I", head, 0)[0] != PKG_MAGIC:
             continue
@@ -152,7 +191,7 @@ def main():
         if c1 > c0 >= size and c1 <= len(code) and c1 - c0 <= 0x10000:
             open(os.path.join(a.out, f"h{h}_r.cb1"), "wb").write(code[c0:c1])
     print(f"{len(dz.entries)} entries in data.zip ({n_err} unreadable in LZ4), {n_pkg} shader packages, "
-          f"{n_new} new stages {kinds}")
+          f"{n_vipr} programs in VIPR libraries, {n_new} new stages {kinds}")
 
 
 if __name__ == "__main__":

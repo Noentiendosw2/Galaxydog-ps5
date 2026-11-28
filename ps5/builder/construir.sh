@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # StarFox Remake PS5 — builder: arma la carpeta del título para PS5 desde TU copia del juego.
 #
-#   bash ps5/builder/construir.sh --copia "<tu copia>.nup" --oficial "<carpeta del SpaceAnimalsRecomp oficial>" [opciones]
+#   bash ps5/builder/construir.sh --copia "<tu copia>.nup" [opciones]
 #
 # Opciones:
 #   --copia FILE         tu copia de Star Fox (Nintendo Switch 2) con la actualización 2.0.0, en formato .nup
-#   --oficial DIR        la carpeta donde armaste el juego para PC con el lanzador oficial de SpaceAnimalsRecomp
-#                        (de ahí se toman los shaders ya traducidos: recomp/build/full/shader_cache)
 #   --salida DIR         dónde dejar la carpeta del título (por defecto: ./salida)
 #   --personalizar DIR   tu arte y tu música (por defecto: ps5/personalizar); ver ps5/README.md
 #   --trabajo DIR        herramientas y archivos intermedios (por defecto: ~/.cache/starfox-ps5)
@@ -42,11 +40,10 @@ step() { printf '\n==> %s\n' "$*"; }
 note() { printf '    %s\n' "$*"; }
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-solo_kit= copia= oficial= salida=$PWD/salida personalizar=$repo/ps5/personalizar trabajo=$HOME/.cache/starfox-ps5 jobs=
+solo_kit= copia= salida=$PWD/salida personalizar=$repo/ps5/personalizar trabajo=$HOME/.cache/starfox-ps5 jobs=
 while (( $# )); do
     case $1 in
         --copia) copia=$2; shift ;;
-        --oficial) oficial=$2; shift ;;
         --salida) salida=$2; shift ;;
         --personalizar) personalizar=$2; shift ;;
         --trabajo) trabajo=$2; shift ;;
@@ -65,8 +62,7 @@ while (( $# )); do
 done
 if [[ -z $solo_kit ]]; then
     [[ -n $copia && -f $copia ]] || die "falta --copia (tu copia .nup): '${copia}'"
-    [[ -n $oficial && -d $oficial ]] || die "falta --oficial (la carpeta del SpaceAnimalsRecomp oficial donde armaste el juego)"
-    copia=$(realpath "$copia") oficial=$(realpath "$oficial")
+    copia=$(realpath "$copia")
 fi
 mkdir -p "$trabajo/logs" "$salida"
 salida=$(realpath "$salida") trabajo=$(realpath "$trabajo")
@@ -200,6 +196,17 @@ if (( nlotes < NLOTES_MIN )) || [[ ! -f recomp/build/full/manifest.txt ]]; then
 fi
 (( nlotes >= NLOTES_MIN )) || die "solo $nlotes archivos de C++ (se esperan más de $NLOTES_MIN)"
 note "$nlotes archivos de C++"
+# shaders: los paquetes de la romfs y la biblioteca VIPR (los que el juego crea al iniciar), NVN → GLSL → SPIR-V
+nspv=$(ls recomp/build/full/shader_cache/*.spv 2> /dev/null | wc -l || true)
+if (( nspv < 2380 )); then
+    note "traduciendo los shaders del juego (2 a 5 min)"
+    (cd recomp && run shaders-extraer "$python" -X utf8 -u shaders/romfs_shaders.py --nup "$copia" --out build/full/shaders)
+    (cd recomp && RECOMP_GLSLANG=$(command -v glslangValidator) run shaders-traducir "$python" -X utf8 -u shaders/shaderc.py \
+        -j "$(nproc)")
+    nspv=$(ls recomp/build/full/shader_cache/*.spv | wc -l)
+fi
+(( nspv >= 2000 )) || die "solo $nspv shaders traducidos (se esperan 2380): $logs/shaders-traducir.log"
+note "$nspv shaders"
 fi
 
 # ------------------------------------------------------------------------------------------------ 4. compilación
@@ -279,12 +286,9 @@ awk '$1 == "nup" { print "nup /data/starfox/starfox.nup"; next }
      NF >= 6 && $1 !~ /^#/ && $1 != "romfs" { n = split($0, p, /[\\\/]/); printf "%s %s %s %s %s /app0/work/%s\n", $1, $2, $3, $4, $5, p[n]; next }
      { print }' recomp/build/full/manifest.txt > "$app/recomp/build/full/manifest.txt"
 cp work/*.bin "$app/work/"
-# shaders: los que tradujo el lanzador oficial (no dependen de nuestro cambio de memoria)
-sc=$oficial/recomp/build/full/shader_cache
-nspv=$(ls "$sc"/*.spv 2> /dev/null | wc -l || true)
-(( nspv >= 2000 )) || die "en $sc hay $nspv shaders: arma primero el juego completo con el lanzador oficial (paso 1 del README)"
-cp "$sc"/*.spv "$sc"/*.meta "$app/recomp/build/full/shader_cache/"
-[[ -f $oficial/recomp/build/full/recomp.ini ]] && sed 's/\r$//' "$oficial/recomp/build/full/recomp.ini" > "$app/recomp/build/full/recomp.ini"
+# shaders: los traducidos de tu copia en el paso 3 (los mismos 2380 que el lanzador oficial)
+cp recomp/build/full/shader_cache/*.spv recomp/build/full/shader_cache/*.meta "$app/recomp/build/full/shader_cache/"
+cp "$repo/ps5/titulo/recomp.ini" "$app/recomp/build/full/recomp.ini"
 # arte y música
 "$python" "$repo/ps5/builder/arte.py" --copia "$copia" --personalizar "$personalizar" --generico "$repo/ps5/arte" \
     --bc7 "$bc7" --param "$repo/ps5/titulo/param.json" --sce-sys "$app/sce_sys" > "$logs/arte.log" 2>&1 ||

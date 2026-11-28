@@ -28,6 +28,9 @@ DESCARGAS = {
              "45fdce095dbde8981deaee4359a2a7528825fe99b0fc933871f19e2f319159fa"),
     "zlib": ("https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
              "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"),
+    # (el mismo que usa el lanzador oficial: recomp/launcher/outils.py)
+    "glslang": ("https://github.com/KhronosGroup/glslang/releases/download/16.6.0/glslang-16.6.0-windows-x86_64-release.zip",
+                "82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b"),
 }
 LLVM_BIN = ("clang.exe", "ld.lld.exe", "llvm-nm.exe")
 ZLIB = ("adler32", "compress", "crc32", "deflate", "gzclose", "gzlib", "gzread", "gzwrite", "infback", "inffast",
@@ -205,6 +208,16 @@ printf '%s\0' "${radv_link_inputs[@]}"
     bc7 = os.path.join(vulkan, ".deps", "native", "bc7enc_rdo")
     correr(["x86_64-w64-mingw32-g++-posix", "-std=c++17", "-O3", "-w", "-static", "-fopenmp", "-include", "cstdint", "-DNDEBUG"] +
            [os.path.join(bc7, f) for f in BC7] + ["-o", os.path.join(kit, "herramientas", "bc7enc.exe")])
+
+    decir("glslang.exe")
+    import zipfile
+    with zipfile.ZipFile(bajar("glslang", cache)) as z:
+        nombres = z.namelist()
+        exe = next(n for n in nombres if n.replace("\\", "/").endswith("bin/glslang.exe"))
+        open(os.path.join(kit, "herramientas", "glslang.exe"), "wb").write(z.read(exe))
+        lic = next((n for n in nombres if os.path.basename(n).upper().startswith("LICENSE")), None)
+        if lic:
+            open(os.path.join(kit, "herramientas", "glslang-LICENSE.txt"), "wb").write(z.read(lic))
 
     # ---- el código del recompilador y del título (solo archivos versionados) ----
     for rel in rastreados("recomp", "tools", "ps5/arte", "ps5/titulo", "ps5/builder/arte.py", "ps5/personalizar", "LICENSE"):

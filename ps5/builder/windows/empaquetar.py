@@ -7,10 +7,10 @@
 Queda dist/builder/Galaxydog-PS5-Builder-<versión>-windows-x64.zip (+ .sha256):
 
     Galaxydog-PS5-Builder/
-      Galaxydog-PS5-Builder.exe    el inicio (lanzador.c): abre la consola y corre app/galaxydog.py
+      Galaxydog-PS5-Builder.exe    el inicio (lanzador.c): la ventana (app/ventana.py); --cli: la consola
       LEEME.txt                    los pasos
       personalizar/                tu ícono, tu fondo y tu música (opcional)
-      app/galaxydog.py             el builder
+      app/                         la ventana (ventana.py, icono.png) y el builder (galaxydog.py)
       python/                      CPython 3.13 (python-build-standalone) con zstandard, lz4, capstone y Pillow
       kit/                         lo del título que no sale del juego (hacer_kit.py), ya compilado
       LICENSE
@@ -38,21 +38,18 @@ LEEME = """Galaxydog PS5 Builder {version} — StarFox Remake PS5
 
 Arma la carpeta del juego para tu PS5 (SFRC00002) a partir de TU copia de Star Fox. No instala nada.
 
-ANTES (una sola vez)
-  - Tu copia de Star Fox (Nintendo Switch 2) con la actualización 2.0.0, en un archivo .nup.
-  - El SpaceAnimalsRecomp oficial 1.2.0 para Windows (https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases):
-    ábrelo, arma el juego con tu copia ("RECOMPILAR EL JUEGO", 20 a 35 min), ábrelo una vez y ciérralo.
-    De esa carpeta el builder toma los shaders ya traducidos.
-  - Unos 12 GB libres en el disco y, mejor, 16 GB de memoria.
+LO QUE NECESITAS
+  - Tu copia de Star Fox (Nintendo Switch 2) con la actualización 2.0.0, en un archivo .nup. Nada más.
+  - Windows 10/11 de 64 bits, unos 12 GB libres en el disco y, mejor, 16 GB de memoria.
 
 PASOS
   1. Descomprime este .zip completo en una carpeta (por ejemplo C:\\Galaxydog).
   2. Abre Galaxydog-PS5-Builder.exe.
-  3. Elige tu copia (.nup) en la ventana. El builder busca solo la carpeta del SpaceAnimalsRecomp oficial; si no la
-     encuentra, te la pide.
-  4. Espera: la primera vez tarda entre 20 y 90 minutos, según el PC. Si algo falla, lee el mensaje, corrígelo y vuelve a abrir
-     el .exe: los pasos ya hechos se saltan.
-  5. Al final queda la carpeta SFRC00002 junto al .exe.
+  3. En "Tu copia (.nup)" elige tu copia. En "Crear la carpeta en" elige dónde dejar el resultado (por defecto, junto
+     a tu copia).
+  4. Aprieta "Armar" y espera: la primera vez tarda entre 20 y 90 minutos, según el PC. Si algo falla, el mensaje dice
+     qué pasó; corrígelo y vuelve a apretar "Armar": los pasos ya hechos se saltan.
+  5. Al final se abre la carpeta con SFRC00002, lista para copiar a la PS5.
 
 EN LA PS5 (jailbreak con kstuff, ShadowMountPlus y elfldr)
   1. Copia la carpeta SFRC00002 completa donde ShadowMount detecte tus juegos.
@@ -69,7 +66,7 @@ IMPORTANTE
   subas, no la distribuyas. Este builder no contiene ningún archivo del juego. Star Fox es (c) Nintendo; proyecto de
   fans sin relación con Nintendo ni Sony.
   Lo intermedio queda en la carpeta trabajo\\ (unos 7 GB): puedes borrarla cuando tengas tu SFRC00002.
-  Sin ventana: Galaxydog-PS5-Builder.exe --copia "<tu copia>.nup" [--oficial "<carpeta>"] [--salida "<carpeta>"]
+  Sin ventana: Galaxydog-PS5-Builder.exe --cli --copia "<tu copia>.nup" [--salida "<carpeta>"]
 
 Licencia GPL-3.0 (LICENSE). Créditos: SpaceAnimalsRecomp (SerenityG4K y colaboradores), PS5_Vulkan / PS5_Mesa /
 PS5_PayloadSDK (Mihawk-99), PS5_Grapnel y los ports de Longshot (morpheus302, heydemoura, yeistark y otros), LLVM,
@@ -148,11 +145,23 @@ def main():
         shutil.rmtree(os.path.join(top, "python", basura), ignore_errors=True)
 
     os.makedirs(os.path.join(top, "app"))
-    shutil.copy2(os.path.join(AQUI, "galaxydog.py"), os.path.join(top, "app", "galaxydog.py"))
+    for f in ("galaxydog.py", "ventana.py"):
+        shutil.copy2(os.path.join(AQUI, f), os.path.join(top, "app", f))
+    # (el ícono genérico del proyecto: la ventana y el .exe)
+    from PIL import Image
+    icono = Image.open(os.path.join(REPO, "ps5", "arte", "icono_512.png")).convert("RGBA")
+    icono.resize((128, 128), Image.LANCZOS).save(os.path.join(top, "app", "icono.png"))
+    tmp = os.path.join(a.cache, "lanzador")
+    os.makedirs(tmp, exist_ok=True)
+    icono.save(os.path.join(tmp, "icono.ico"), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    with open(os.path.join(tmp, "lanzador.rc"), "w") as f:
+        f.write('1 ICON "icono.ico"\n')
+    subprocess.run(["x86_64-w64-mingw32-windres", "lanzador.rc", "-O", "coff", "-o", "lanzador.res"], cwd=tmp, check=True)
+    open(os.path.join(top, "VERSION"), "w").write(version + "\n")
     decir("kit")
     shutil.copytree(kit, os.path.join(top, "kit"))
-    subprocess.run(["x86_64-w64-mingw32-gcc-posix", "-O2", "-municode", "-static", os.path.join(AQUI, "lanzador.c"),
-                    "-o", os.path.join(top, NOMBRE + ".exe")], check=True)
+    subprocess.run(["x86_64-w64-mingw32-gcc-posix", "-O2", "-municode", "-mwindows", "-static", os.path.join(AQUI, "lanzador.c"),
+                    os.path.join(tmp, "lanzador.res"), "-o", os.path.join(top, NOMBRE + ".exe")], check=True)
     os.makedirs(os.path.join(top, "personalizar"))
     crlf(os.path.join(top, "personalizar", "LEEME.txt"), PERSONALIZAR)
     crlf(os.path.join(top, "LEEME.txt"), LEEME.format(version=version))

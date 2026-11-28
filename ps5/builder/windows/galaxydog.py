@@ -1,19 +1,21 @@
 """Galaxydog PS5 Builder: arma la carpeta del título SFRC00002 (StarFox Remake PS5) desde TU copia del juego, en Windows.
 
-    Galaxydog-PS5-Builder.exe                          pide la copia (.nup) y busca solo la carpeta del lanzador oficial
-    python\\python.exe -I app\\galaxydog.py --copia <.nup> [--oficial <carpeta>] [--salida <carpeta>] [-j N]
+    Galaxydog-PS5-Builder.exe                        la ventana (ventana.py): tu copia (.nup), dónde dejar la carpeta, Armar
+    Galaxydog-PS5-Builder.exe --cli --copia <.nup> [--salida <carpeta>] [-j N]        sin ventana, en la consola
 
-Lo que no sale de la copia viene listo en kit\\ (ps5/builder/hacer_kit.py): el runtime compilado para la PS5, RADV, el
-SDK, la receta de enlace, clang/ld.lld (LLVM 18.1.3), ps5-native-tool.exe y bc7enc.exe. Aquí se hace lo que sí sale de
-la copia, como ps5/builder/construir.sh en Linux:
+Solo hace falta la copia: nada más que instalar. Lo que no sale de ella viene listo en kit\\ (ps5/builder/hacer_kit.py):
+el runtime compilado para la PS5, RADV, el SDK, la receta de enlace, clang/ld.lld (LLVM 18.1.3), ps5-native-tool.exe,
+bc7enc.exe y glslang.exe. Aquí se hace lo que sí sale de la copia, como ps5/builder/construir.sh en Linux:
   1. este PC                  memoria, disco, cuántas compilaciones a la vez
   2. tu copia                 se verifica (Star Fox, actualización 2.0.0) y se extrae (recomp/launcher/preparer.py)
   3. el código del juego      ARM64 → C++ (recomp/fullbuild.py --solo-cpp)
-  4. compilación para PS5     ~900 archivos con el clang del kit
-  5. eboot                    enlace (ld.lld), débiles a 0, importaciones, memoria flexible, ps5-native-tool
-  6. carpeta del título       eboot firmado, libc.prx, imágenes, shaders del lanzador oficial, arte y música
+  4. shaders                  los 2380 del juego, de la copia a SPIR-V (romfs_shaders.py, shaderc.py, glslang)
+  5. compilación para PS5     ~900 archivos con el clang del kit
+  6. eboot                    enlace (ld.lld), débiles a 0, importaciones, memoria flexible, ps5-native-tool
+  7. carpeta del título       eboot firmado, libc.prx, imágenes, shaders, arte y música
 
 Cada paso ya hecho se salta al volver a correrlo. Todo lo intermedio queda en trabajo\\, junto al .exe.
+Para la ventana escribe además «@avance <0 a 1>» y «@listo <carpeta>».
 NADA DE LO QUE PRODUCE SE PUEDE COMPARTIR: sale de tu copia y es solo para tu consola.
 """
 import argparse
@@ -37,15 +39,27 @@ SRC = os.path.join(TRABAJO, "src")
 LOGS = os.path.join(TRABAJO, "logs")
 MODULOS = ["sdk", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "main"]
 GB = 1 << 30
-SHADERS_COMPLETOS = 2380   # los del lanzador oficial después de abrir el juego una vez (72 los crea el juego al iniciar)
+# Shaders traducibles de la 2.0.0: 2308 de los paquetes de la romfs y 72 de su biblioteca VIPR (los que el juego crea al
+# iniciar; el lanzador oficial los relevaba abriendo el juego en el PC). Idénticos, .spv y .meta, a los del oficial.
+SHADERS_COMPLETOS = 2380
+# avance total para la ventana (ventana.py): dónde empieza cada paso
+AVANCE = {1: 0.0, 2: 0.01, 3: 0.05, 4: 0.13, 5: 0.17, 6: 0.93, 7: 0.96}
 
 
 class Falla(Exception):
     pass
 
 
+def avance(x):
+    print(f"@avance {x:.4f}", flush=True)
+
+
 def paso(t):
     print(f"\n==> {t}", flush=True)
+    try:
+        avance(AVANCE[int(t.split("/")[0])])
+    except (ValueError, KeyError):
+        pass
 
 
 def nota(t):
@@ -156,62 +170,6 @@ def pedir_copia():
     return input("    Ruta de tu copia (.nup): ").strip().strip('"')
 
 
-def pedir_oficial():
-    r = ventana()
-    if r:
-        from tkinter import filedialog
-        p = filedialog.askdirectory(parent=r, title="Elige la carpeta del SpaceAnimalsRecomp oficial (donde armaste el juego para PC)")
-        r.destroy()
-        return p
-    return input("    Carpeta del SpaceAnimalsRecomp oficial: ").strip().strip('"')
-
-
-def contar_shaders(carpeta):
-    sc = os.path.join(carpeta, "recomp", "build", "full", "shader_cache")
-    try:
-        return sum(1 for f in os.listdir(sc) if f.endswith(".spv"))
-    except OSError:
-        return 0
-
-
-def buscar_oficial():
-    """la carpeta del lanzador oficial con el juego armado (≥ 2000 shaders): junto al builder, en Descargas, Escritorio,
-    Documentos, la carpeta del usuario y la raíz de cada disco, hasta 4 niveles"""
-    casa = os.path.expanduser("~")
-    bases = [os.path.dirname(RAIZ)] + [os.path.join(casa, d) for d in ("Downloads", "Descargas", "Desktop", "Escritorio",
-                                                                       "Documents", "Documentos")] + [casa]
-    bases += [f"{l}:\\" for l in "CDEFGHIJ" if os.path.isdir(f"{l}:\\")]
-    vistos, mejor = set(), None
-    fin = time.time() + 90
-    for base in bases:
-        if not os.path.isdir(base):
-            continue
-        prof0 = base.rstrip("\\/").count(os.sep)
-        for raiz, dirs, _ in os.walk(base):
-            if time.time() > fin:
-                return mejor
-            clave = os.path.normcase(raiz)
-            if clave in vistos:
-                dirs[:] = []
-                continue
-            vistos.add(clave)
-            if "recomp" in dirs and os.path.isdir(os.path.join(raiz, "recomp", "build", "full", "shader_cache")):
-                n = contar_shaders(raiz)
-                if n >= 2000 and os.path.normcase(raiz) != os.path.normcase(SRC) and (not mejor or n > mejor[1]):
-                    mejor = (raiz, n)
-                dirs[:] = []
-                continue
-            if raiz.rstrip("\\/").count(os.sep) - prof0 >= 4:
-                dirs[:] = []
-                continue
-            dirs[:] = [d for d in dirs if not d.startswith((".", "$")) and d.lower() not in
-                       ("windows", "program files", "program files (x86)", "programdata", "appdata", "node_modules",
-                        "system volume information", "recycler")]
-        if mejor and mejor[1] >= SHADERS_COMPLETOS:
-            return mejor
-    return mejor
-
-
 # ------------------------------------------------------------------------------------------------ 2 y 3. copia y código
 def preparar_src(info):
     sello = os.path.join(TRABAJO, ".src")
@@ -228,12 +186,12 @@ def preparar_src(info):
 def entorno(info, copia):
     e = dict(os.environ)
     e.update(RECOMP_OUTILS_DU_PC="1", RECOMP_NUP=copia, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1",
-             RECOMP_CXX=herramienta("llvm", "bin", "clang.exe"))
+             RECOMP_CXX=herramienta("llvm", "bin", "clang.exe"), RECOMP_GLSLANG=herramienta("herramientas", "glslang.exe"))
     return e
 
 
 def copia_y_codigo(info, copia, jobs):
-    paso("2/6 tu copia (verificación y extracción)")
+    paso("2/7 tu copia (verificación y extracción)")
 
     def ver(l):
         if l.startswith("@erreur"):
@@ -249,7 +207,7 @@ def copia_y_codigo(info, copia, jobs):
                     f"    Detalle: {log}\n{final_del_log(log, 8)}")
     nota("copia verificada: Star Fox, actualización 2.0.0")
 
-    paso("3/6 el código del juego: ARM64 → C++ (unos minutos)")
+    paso("3/7 el código del juego: ARM64 → C++ (unos minutos)")
     out = os.path.join(SRC, "recomp", "out", "full")
     lotes = glob.glob(os.path.join(out, "*", "*.cpp"))
     lotes = [l for l in lotes if not l.endswith(".optnone.cpp")]
@@ -267,9 +225,47 @@ def copia_y_codigo(info, copia, jobs):
     return lotes
 
 
+# ------------------------------------------------------------------------------------------------ 4. shaders
+def contar_spv(carpeta):
+    try:
+        return sum(1 for f in os.listdir(carpeta) if f.endswith(".spv"))
+    except OSError:
+        return 0
+
+
+def shaders(info, copia, jobs):
+    """Los shaders del juego, de tu copia a SPIR-V: los paquetes de la romfs y la biblioteca VIPR (romfs_shaders.py), luego
+    NVN → GLSL → SPIR-V (shaderc.py, glslang). Los mismos 2380 que el lanzador oficial, .spv y .meta byte por byte."""
+    paso("4/7 los shaders del juego (2 a 5 minutos)")
+    full = os.path.join(SRC, "recomp", "build", "full")
+    vol, cache = os.path.join(full, "shaders"), os.path.join(full, "shader_cache")
+    n = contar_spv(cache)
+    if n < SHADERS_COMPLETOS:
+        t0 = time.time()
+        cod, log = correr_log("shaders-extraer", [sys.executable, "-X", "utf8", "-u",
+                                                  os.path.join(SRC, "recomp", "shaders", "romfs_shaders.py"), "--nup", copia,
+                                                  "--out", vol], cwd=os.path.join(SRC, "recomp"), env=entorno(info, copia))
+        if cod:
+            raise Falla(f"no se pudieron sacar los shaders de tu copia. Detalle: {log}\n{final_del_log(log)}")
+        nota("sacados de tu copia; traduciendo a SPIR-V")
+        cod, log = correr_log("shaders-traducir", [sys.executable, "-X", "utf8", "-u",
+                                                   os.path.join(SRC, "recomp", "shaders", "shaderc.py"), "--dump", vol,
+                                                   "--out", cache, "-j", str(os.cpu_count() or jobs)],
+                              cwd=os.path.join(SRC, "recomp"), env=entorno(info, copia))
+        if cod:
+            raise Falla(f"la traducción de los shaders falló. Detalle: {log}\n{final_del_log(log)}")
+        n = contar_spv(cache)
+        nota(f"listo en {time.time() - t0:.0f} s")
+    if n < 2000:
+        raise Falla(f"solo {n} shaders traducidos (se esperan {SHADERS_COMPLETOS}). "
+                    f"Detalle: {os.path.join(LOGS, 'shaders-traducir.log')}")
+    nota(f"{n} shaders" + ("" if n >= SHADERS_COMPLETOS else f" (aviso: se esperan {SHADERS_COMPLETOS})"))
+    return cache
+
+
 # ------------------------------------------------------------------------------------------------ 4. compilación
 def compilar(info, lotes, jobs):
-    paso("4/6 compilación para PS5 (la primera vez: 25 a 60 min)")
+    paso("5/7 compilación para PS5 (la primera vez: 15 a 60 min)")
     clang = herramienta("llvm", "bin", "clang.exe")
     banderas = [poner(x, KIT) for x in info["banderas_ps5"] + info["banderas_juego"]]
     optnone = {e.split(":")[0]: e.split(":")[1] for e in info["optnone"]}
@@ -327,6 +323,8 @@ def compilar(info, lotes, jobs):
                 pasado, bytes_hechos = time.time() - t0, sum(hechos[1:])
                 resta = pasado / bytes_hechos * (total - bytes_hechos)
                 nota(f"{listos + n}/{len(lotes)} ({100 * (listos + n) // len(lotes)} %), faltan ~{resta / 60:.0f} min")
+            if n % 5 == 0 or n == len(trabajos):
+                avance(AVANCE[5] + (AVANCE[6] - AVANCE[5]) * sum(hechos[1:]) / total)
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(uno, trabajos))
     if fallas:
@@ -373,7 +371,7 @@ def simbolos(nm, elf, clases):
 
 
 def enlazar(info, objetos, param):
-    paso("5/6 enlace del eboot.bin")
+    paso("6/7 enlace del eboot.bin")
     lld, nm = herramienta("llvm", "bin", "ld.lld.exe"), herramienta("llvm", "bin", "llvm-nm.exe")
     tool = herramienta("herramientas", "ps5-native-tool.exe")
     w = os.path.join(TRABAJO, "enlace")
@@ -424,8 +422,8 @@ def enlazar(info, objetos, param):
 
 
 # ------------------------------------------------------------------------------------------------ 6. título
-def titulo(info, elf, copia, oficial, salida, param):
-    paso("6/6 carpeta del título")
+def titulo(info, elf, copia, cache_shaders, salida, param):
+    paso("7/7 carpeta del título")
     tid = json.load(open(param, encoding="utf-8"))["titleId"]
     app = os.path.join(salida, tid)
     if os.path.exists(app):
@@ -457,18 +455,14 @@ def titulo(info, elf, copia, oficial, salida, param):
         raise Falla("no están las imágenes del juego (trabajo\\src\\work\\*.bin): vuelve a correr el builder")
     for b in bins:
         shutil.copy2(b, os.path.join(app, "work"))
-    sc = os.path.join(oficial, "recomp", "build", "full", "shader_cache")
     destino = os.path.join(app, "recomp", "build", "full", "shader_cache")
     n = 0
-    for f in os.listdir(sc):
+    for f in os.listdir(cache_shaders):
         if f.endswith((".spv", ".meta")):
-            shutil.copy2(os.path.join(sc, f), destino)
+            shutil.copy2(os.path.join(cache_shaders, f), destino)
             n += f.endswith(".spv")
-    nota(f"shaders: {n} (del lanzador oficial)")
-    ini = os.path.join(oficial, "recomp", "build", "full", "recomp.ini")
-    if os.path.exists(ini):
-        with open(ini, "rb") as f:
-            open(os.path.join(app, "recomp", "build", "full", "recomp.ini"), "wb").write(f.read().replace(b"\r\n", b"\n"))
+    nota(f"shaders: {n}")
+    shutil.copy2(os.path.join(SRC, "ps5", "titulo", "recomp.ini"), os.path.join(app, "recomp", "build", "full", "recomp.ini"))
     cod, log = correr_log("arte", [sys.executable, "-X", "utf8", os.path.join(SRC, "ps5", "builder", "arte.py"), "--copia", copia,
                                    "--personalizar", os.path.join(RAIZ, "personalizar"), "--generico", os.path.join(SRC, "ps5", "arte"),
                                    "--bc7", herramienta("herramientas", "bc7enc.exe"), "--param", param, "--sce-sys",
@@ -487,7 +481,6 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     ap = argparse.ArgumentParser(description="Galaxydog PS5 Builder: StarFox Remake PS5 desde tu copia del juego")
     ap.add_argument("--copia", help="tu copia de Star Fox (.nup, actualización 2.0.0)")
-    ap.add_argument("--oficial", help="la carpeta del SpaceAnimalsRecomp oficial donde armaste el juego para PC")
     ap.add_argument("--salida", default=RAIZ, help="dónde dejar la carpeta SFRC00002 (por defecto: junto al .exe)")
     ap.add_argument("-j", type=int, default=0, help="compilaciones a la vez")
     ap.add_argument("--pausa", action="store_true", help="esperar Enter al final (lo pone el .exe)")
@@ -497,7 +490,7 @@ def main():
     t0, cod = time.time(), 0
     try:
         info = kit_info()
-        paso("1/6 este PC")
+        paso("1/7 este PC")
         jobs = este_pc(a.j)
         copia = a.copia
         if not copia:
@@ -507,30 +500,16 @@ def main():
             raise Falla("no se eligió una copia del juego (.nup)")
         copia = os.path.abspath(copia)
         nota(f"copia: {os.path.basename(copia)}")
-        oficial = a.oficial
-        if not oficial:
-            nota("buscando la carpeta del SpaceAnimalsRecomp oficial (donde armaste el juego para PC)...")
-            hallado = buscar_oficial()
-            if hallado:
-                oficial = hallado[0]
-            else:
-                nota("no la encontré: elígela en la ventana que se abrió")
-                oficial = pedir_oficial()
-        n = contar_shaders(oficial) if oficial else 0
-        if n < 2000:
-            raise Falla(f"en «{oficial}» hay {n} shaders traducidos: arma primero el juego para PC con el lanzador oficial "
-                        "de SpaceAnimalsRecomp (RECOMPILAR EL JUEGO), ábrelo una vez y ciérralo; luego vuelve a abrir este builder")
-        oficial = os.path.abspath(oficial)
-        nota(f"lanzador oficial: {oficial} ({n} shaders)")
-        if n < SHADERS_COMPLETOS:
-            nota(f"aviso: se esperan {SHADERS_COMPLETOS}; abre el juego una vez con el lanzador oficial para completarlos")
         os.makedirs(TRABAJO, exist_ok=True)
         preparar_src(info)
         param = os.path.join(SRC, "ps5", "titulo", "param.json")
         lotes = copia_y_codigo(info, copia, jobs)
+        cache = shaders(info, copia, jobs)
         objetos = compilar(info, lotes, jobs)
         elf = enlazar(info, objetos, param)
-        app, tid = titulo(info, elf, copia, oficial, os.path.abspath(a.salida), param)
+        app, tid = titulo(info, elf, copia, cache, os.path.abspath(a.salida), param)
+        avance(1.0)
+        print(f"@listo {app}", flush=True)
         print(f"\n==> LISTO: {app} ({tamano(app) / GB:.1f} GB) en {(time.time() - t0) / 60:.0f} min\n")
         print(f"  En la PS5:\n"
               f"    1. Copia la carpeta {tid} completa donde ShadowMount la detecte.\n"
