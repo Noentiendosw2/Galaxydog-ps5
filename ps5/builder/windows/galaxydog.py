@@ -185,7 +185,8 @@ def preparar_src(info):
 
 def entorno(info, copia):
     e = dict(os.environ)
-    e.update(RECOMP_OUTILS_DU_PC="1", RECOMP_NUP=copia, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1",
+    # (RECOMP_SANS_SECOURS: el preparer no copia las partidas del juego de PC de %APPDATA%: nada fuera de esta carpeta)
+    e.update(RECOMP_OUTILS_DU_PC="1", RECOMP_SANS_SECOURS="1", RECOMP_NUP=copia, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1",
              RECOMP_CXX=herramienta("llvm", "bin", "clang.exe"), RECOMP_GLSLANG=herramienta("herramientas", "glslang.exe"))
     return e
 

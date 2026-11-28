@@ -1009,7 +1009,9 @@ def main():
     try:   # copie de secours des sauvegardes du joueur avant de toucher à quoi que ce soit (sauvegardes.py)
         sys.path.insert(0, LANCEUR)
         import sauvegardes
-        sauvegardes.secours("construction", dire)
+        # RECOMP_SANS_SECOURS=1 (builders PS5) : ils ne touchent pas aux sauvegardes du jeu PC ni à rien hors de leur dossier
+        if not os.environ.get("RECOMP_SANS_SECOURS"):
+            sauvegardes.secours("construction", dire)
     except Exception as ex:  # noqa: BLE001
         dire(f"saves: {type(ex).__name__}: {ex}")
     try:   # en tête du journal : ce qu'il faut pour comprendre un échec chez un joueur (rapport de bug)
