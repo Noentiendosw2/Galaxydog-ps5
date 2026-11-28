@@ -133,12 +133,21 @@ press **Armar** again: steps already done are skipped.
 
 ### Put it on the console
 
-1. Copy the whole **`SFRC00002`** folder to where **ShadowMountPlus** finds your games.
+1. Copy the whole **`SFRC00002`** folder to **`/data/homebrew/`**, so that it is **`/data/homebrew/SFRC00002`**, with
+   `eboot.bin` directly inside it (ShadowMountPlus mounts it from there).
 2. Copy your game copy to **`/data/starfox/`** (any name ending in `.nup`; make the folder if it isn't there).
 3. Start **StarFox Remake PS5** from the home screen. The first start prepares the graphics (2 to 3 minutes).
 
 ```text
 /data/
+├── homebrew/
+│   └── SFRC00002/                    <-- ★ the folder built by the builder, copied whole
+│       ├── eboot.bin                 <-- the game, compiled for the PS5
+│       ├── sce_sys/                  <-- icon, background, music, param.json
+│       ├── sce_module/libc.prx
+│       ├── work/                     <-- the game's program images (from your copy)
+│       ├── recomp/build/full/        <-- shaders (shader_cache/), manifest, default settings
+│       └── starfox_env.txt           <-- advanced settings template
 └── starfox/                          <-- made by you; the title keeps its data here
     ├── Star Fox [0400E88025B1A000].nup   <-- ★ your copy (any name ending in .nup)
     ├── recomp.ini                    <-- your in-game settings (made on first start)
@@ -146,14 +155,6 @@ press **Armar** again: steps already done are skipped.
     ├── radv-shader-cache/            <-- the graphics prepared on first start (safe to delete)
     ├── starfox_env.txt               <-- optional advanced settings (see below)
     └── recomp_run.log                <-- what the title wrote about its last run
-
-SFRC00002/                            <-- the folder built by the builder (where ShadowMountPlus finds it)
-├── eboot.bin                         <-- the game, compiled for the PS5
-├── sce_sys/                          <-- icon, background, music, param.json
-├── sce_module/libc.prx
-├── work/                             <-- the game's program images (from your copy)
-├── recomp/build/full/                <-- shaders (shader_cache/), manifest, default settings
-└── starfox_env.txt                   <-- advanced settings template
 ```
 
 If the console says **"An error has occurred"** when you open it right after copying new files, restart the console:

@@ -299,7 +299,7 @@ printf '\n==> LISTO: %s (%s)\n' "$app" "$(du -sh "$app" | cut -f1)"
 cat << EOF
 
   En la PS5 (ver ps5/README.md):
-    1. Copia la carpeta $id completa donde ShadowMount la detecte.
+    1. Copia la carpeta $id completa a /data/homebrew/ (queda /data/homebrew/$id).
     2. Copia tu copia del juego (.nup) a /data/starfox/ (cualquier nombre terminado en .nup).
     3. Abre el juego. La primera vez prepara los shaders: 2 a 3 minutos con una barra de avance.
 

@@ -52,7 +52,7 @@ PASOS
   5. Al final se abre la carpeta con SFRC00002, lista para copiar a la PS5.
 
 EN LA PS5 (jailbreak con kstuff, ShadowMountPlus y elfldr)
-  1. Copia la carpeta SFRC00002 completa donde ShadowMount detecte tus juegos.
+  1. Copia la carpeta SFRC00002 completa a /data/homebrew/ (queda /data/homebrew/SFRC00002).
   2. Copia tu copia del juego (.nup) a /data/starfox/ (cualquier nombre que termine en .nup).
   3. Abre StarFox Remake PS5. La primera vez prepara los gráficos (2 a 3 minutos, con una barra).
   Si dice "Ocurrió un error" justo después de copiar archivos nuevos, reinicia la consola.

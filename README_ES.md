@@ -134,13 +134,22 @@ apretar **Armar**: los pasos ya hechos se saltan.
 
 ### A la consola
 
-1. Copia la carpeta **`SFRC00002`** completa a donde **ShadowMountPlus** detecte tus juegos.
+1. Copia la carpeta **`SFRC00002`** completa a **`/data/homebrew/`**, para que quede **`/data/homebrew/SFRC00002`**,
+   con `eboot.bin` directamente adentro (ShadowMountPlus la monta desde ahí).
 2. Copia tu copia del juego a **`/data/starfox/`** (cualquier nombre que termine en `.nup`; crea la carpeta si no
    existe).
 3. Abre **StarFox Remake PS5** desde el inicio. La primera vez prepara los gráficos (2 a 3 minutos).
 
 ```text
 /data/
+├── homebrew/
+│   └── SFRC00002/                    <-- ★ la carpeta que arma el builder, copiada completa
+│       ├── eboot.bin                 <-- el juego, compilado para la PS5
+│       ├── sce_sys/                  <-- ícono, fondo, música, param.json
+│       ├── sce_module/libc.prx
+│       ├── work/                     <-- las imágenes del programa del juego (de tu copia)
+│       ├── recomp/build/full/        <-- shaders (shader_cache/), manifiesto, ajustes por defecto
+│       └── starfox_env.txt           <-- plantilla de ajustes avanzados
 └── starfox/                          <-- la creas tú; el título guarda aquí sus datos
     ├── Star Fox [0400E88025B1A000].nup   <-- ★ tu copia (cualquier nombre terminado en .nup)
     ├── recomp.ini                    <-- tus ajustes del menú (se crea en el primer arranque)
@@ -148,14 +157,6 @@ apretar **Armar**: los pasos ya hechos se saltan.
     ├── radv-shader-cache/            <-- los gráficos preparados la primera vez (se puede borrar)
     ├── starfox_env.txt               <-- ajustes avanzados opcionales (ver abajo)
     └── recomp_run.log                <-- lo que el título anotó de su última ejecución
-
-SFRC00002/                            <-- la carpeta que arma el builder (donde ShadowMountPlus la detecte)
-├── eboot.bin                         <-- el juego, compilado para la PS5
-├── sce_sys/                          <-- ícono, fondo, música, param.json
-├── sce_module/libc.prx
-├── work/                             <-- las imágenes del programa del juego (de tu copia)
-├── recomp/build/full/                <-- shaders (shader_cache/), manifiesto, ajustes por defecto
-└── starfox_env.txt                   <-- plantilla de ajustes avanzados
 ```
 
 Si al abrirlo la consola dice **"Ocurrió un error"** justo después de copiar archivos nuevos, reiníciala:

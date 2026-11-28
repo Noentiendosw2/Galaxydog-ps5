@@ -513,7 +513,7 @@ def main():
         print(f"@listo {app}", flush=True)
         print(f"\n==> LISTO: {app} ({tamano(app) / GB:.1f} GB) en {(time.time() - t0) / 60:.0f} min\n")
         print(f"  En la PS5:\n"
-              f"    1. Copia la carpeta {tid} completa donde ShadowMount la detecte.\n"
+              f"    1. Copia la carpeta {tid} completa a /data/homebrew/ (queda /data/homebrew/{tid}).\n"
               f"    2. Copia tu copia del juego (.nup) a /data/starfox/ (cualquier nombre terminado en .nup).\n"
               f"    3. Abre StarFox Remake PS5. La primera vez prepara los gráficos: 2 a 3 minutos con una barra de avance.\n\n"
               f"  Recuerda: esta carpeta contiene código y datos de TU copia del juego. Es solo para tu consola; no la compartas.")

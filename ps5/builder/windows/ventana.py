@@ -121,7 +121,7 @@ class Ventana:
         pie = ttk.Frame(r, style="Panel.TFrame", padding=12)
         pie.pack(fill="x", padx=18, pady=(4, 16))
         ttk.Label(pie, style="PanelTenue.TLabel", justify="left", text=(
-            f"Después: copia la carpeta {TID} a la PS5 donde ShadowMount detecte tus juegos, y tu copia (.nup) a "
+            f"Después: copia la carpeta {TID} a /data/homebrew/ en la PS5 (queda /data/homebrew/{TID}), y tu copia (.nup) a "
             "/data/starfox/.\nLa primera vez que abras el juego prepara los gráficos (2 a 3 minutos). "
             "Para tu ícono, fondo o música: la carpeta «personalizar».")).pack(anchor="w")
         r.protocol("WM_DELETE_WINDOW", self.cerrar)
