@@ -47,11 +47,24 @@ Tested on a **base PS5 (Slim), firmware 13.00**, the whole game from start to en
 
 | | |
 |---|---|
-| **Frame rate** | **60 fps** almost all the time. In Corneria's two busiest stretches it dips for a moment to 38–45 and recovers quickly; the other levels stay practically always at 60. The limit is the processor (the game and the translation of its graphics commands run one after the other), not the resolution. |
 | **Resolution** | 1080p, **1440p (recommended)** or 4K, chosen in the in-game menu. |
 | **Controls** | DualSense with rumble. Full sound, saving and loading, every game language. |
 | **First start** | The console prepares the graphics once: **2 to 3 minutes**, with a progress bar ("Relax, ..."). After that it opens in seconds. |
 | **Consoles** | Base PS5 (Fat and Slim). The Pro is not tested yet. |
+
+**Performance by resolution** (base PS5, on-screen fps counter; the whole game was played once from start to end,
+without a single crash):
+
+| Resolution | At 60 fps | Brief dips in high-load areas |
+|---|---|---|
+| **1080p** | 90–95 % of the game | to 50–55 fps |
+| **1440p (2K)** | 80–85 % of the game | to 40–45 fps |
+| **2160p (4K)** | 70–75 % of the game | to 30–35 fps |
+
+**High-load areas found** (on the full run; there may be more): **Corneria** (its two busiest stretches, the arches over
+the water), **Sector X**, **Titania** and **Venom**. The other levels stay practically always at 60. The dips last a few
+seconds and recover by themselves. The limit is the processor (the game and the translation of its graphics commands
+run one after the other).
 
 ---
 

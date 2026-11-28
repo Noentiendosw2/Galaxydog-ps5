@@ -124,8 +124,9 @@ def main():
     kit, salida = os.path.abspath(a.kit), os.path.abspath(a.salida)
     if not os.path.exists(os.path.join(kit, "kit.json")):
         sys.exit(f"empaquetar: no hay kit en {kit} (construir.sh --solo-kit)")
-    version = subprocess.run(["git", "-C", REPO, "describe", "--tags", "--always", "--dirty"], capture_output=True,
-                             text=True).stdout.strip() or "dev"
+    # (BUILDER_VERSION: el nombre de la versión publicada, p. ej. v1.0.0; si no, la descripción de git de este commit)
+    version = os.environ.get("BUILDER_VERSION") or subprocess.run(
+        ["git", "-C", REPO, "describe", "--tags", "--always", "--dirty"], capture_output=True, text=True).stdout.strip() or "dev"
     top = os.path.join(salida, NOMBRE)
     shutil.rmtree(top, ignore_errors=True)
     os.makedirs(top)

@@ -48,11 +48,24 @@ seguidos sin un solo cierre).
 
 | | |
 |---|---|
-| **Velocidad** | **60 fps** casi todo el tiempo. En los dos tramos más cargados de Corneria baja por momentos a 38–45 y se recupera rápido; el resto de los niveles va prácticamente siempre a 60. El límite es el procesador (el juego y la traducción de sus órdenes gráficas van uno tras otro), no la resolución. |
 | **Resolución** | 1080p, **1440p (recomendada)** o 4K, desde el menú del juego. |
 | **Controles** | DualSense con vibración. Sonido completo, guardado y carga, todos los idiomas del juego. |
 | **Primer arranque** | La consola prepara los gráficos una vez: **2 a 3 minutos**, con barra de avance ("Relax, ..."). Después abre en segundos. |
 | **Consolas** | PS5 base (Fat y Slim). La Pro todavía no está probada. |
+
+**Rendimiento por resolución** (PS5 base, contador de fps en pantalla; la ruta completa del juego se jugó una vez de
+principio a fin, sin un solo cierre):
+
+| Resolución | A 60 fps | Bajones puntuales en zonas de alta carga |
+|---|---|---|
+| **1080p** | 90–95 % del juego | entre 50 y 55 fps |
+| **1440p (2K)** | 80–85 % del juego | entre 40 y 45 fps |
+| **2160p (4K)** | 70–75 % del juego | entre 30 y 35 fps |
+
+**Zonas de alta carga detectadas** (en la ruta completa; puede haber más): **Corneria** (sus dos tramos más cargados,
+los arcos sobre el agua), **Sector X**, **Titania** y **Venom**. El resto de los niveles va prácticamente siempre a 60.
+Los bajones duran pocos segundos y se recuperan solos. El límite es el procesador (el juego y la traducción de sus
+órdenes gráficas van uno tras otro).
 
 ---
 
