@@ -13,8 +13,14 @@ runtime de SpaceAnimalsRecomp (recomp/runtime) ──┐                   ▼
 RADV (PS5_Mesa + parches) ───────────────────────┘                                          PS5_Vulkan) ──► ps5-native-tool
                                                                                                            (link + firma)
                                                                                                                │
-shaders del lanzador oficial (SPIR-V) + work/*.bin (imágenes del juego) + sce_sys (arte) ──► carpeta SFRC00002 ◄┘
+copia ──► romfs_shaders.py (paquetes + biblioteca VIPR) ──► shaderc.py + glslang: 2380 SPIR-V ─┐            │
+work/*.bin (imágenes del juego) + sce_sys (arte) ───────────────────────────────────────────────┴► carpeta SFRC00002
 ```
+
+- **Los shaders** se traducen en el PC (el traductor de SpaceAnimalsRecomp es Python + glslang; no corre en la consola)
+  y la PS5 los compila para su tarjeta la primera vez (~110 s). Los 131 que el juego crea al iniciar no están en los
+  paquetes de shaders: están en una biblioteca `VIPR` de `romfs/data.zip` (ver HISTORIA.md). Longshot, en cambio,
+  lleva el traductor de suyu dentro del ejecutable y traduce en la consola.
 
 - **El juego** se traduce igual que en PC (el mismo recompilador, con la base de memoria cambiada) y se compila para la
   PS5 con las mismas opciones que en PC (`-O2 -march=znver2`: la CPU de la PS5 es Zen 2).

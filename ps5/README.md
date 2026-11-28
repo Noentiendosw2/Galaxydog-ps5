@@ -28,38 +28,31 @@ copiar archivos a la consola (USB, `ftpsrv` u otro).
 **En el PC:**
 - Tu copia de Star Fox (Nintendo Switch 2) con la actualización **2.0.0**, en formato `.nup`.
 - Windows 10/11 de 64 bits, unos **12 GB libres** y, mejor, 16 GB de memoria (con menos funciona, más lento).
-- El [SpaceAnimalsRecomp oficial](https://github.com/SerenityG4K/SpaceAnimalsRecomp/releases) 1.2.0 para Windows.
-- **Galaxydog-PS5-Builder** (el `.zip` de la página *Releases* de este repositorio). No hay que instalar nada más:
-  trae su propio Python, su compilador y todo lo de la PS5 ya preparado.
+- **Galaxydog-PS5-Builder** (el `.zip` de la página *Releases* de este repositorio). Es lo único: trae su propio
+  Python, su compilador y todo lo de la PS5 ya preparado. No hace falta instalar nada, ni el SpaceAnimalsRecomp de PC.
 
-## Paso 1 — arma el juego para PC con el lanzador oficial
-
-Descarga el SpaceAnimalsRecomp oficial, ábrelo y arma el juego con tu copia ("RECOMPILAR EL JUEGO"), como indica su
-propio README. Tarda 20 a 35 minutos. Cuando diga *Play*, **ábrelo una vez y ciérralo** (al abrirse crea los últimos
-shaders).
-
-Este paso verifica tu copia y traduce los shaders del juego; el builder los toma de esa carpeta.
-
-## Paso 2 — Galaxydog-PS5-Builder.exe
+## Paso 1 — Galaxydog-PS5-Builder.exe
 
 1. Descomprime el `.zip` **completo** en una carpeta (por ejemplo `C:\Galaxydog`). No lo abras desde adentro del `.zip`.
-2. Abre **`Galaxydog-PS5-Builder.exe`**. Se abre una ventana negra que va contando cada paso.
-3. Elige tu copia (`.nup`) en la ventana que aparece. El builder busca solo la carpeta del SpaceAnimalsRecomp oficial
-   (Descargas, Escritorio, Documentos, la raíz de los discos); si no la encuentra, te la pide.
-4. Espera. La primera vez tarda entre **20 y 90 minutos** según el PC (23 min en uno de 12 núcleos y 32 GB): verifica tu copia, traduce el código del juego,
-   lo compila para la PS5, arma el `eboot.bin` y la carpeta del título.
-5. Al final queda la carpeta **`SFRC00002`** junto al `.exe` (y se abre el Explorador ahí).
+2. Abre **`Galaxydog-PS5-Builder.exe`**.
+3. En **Tu copia (.nup)** elige tu copia. En **Crear la carpeta en** elige dónde dejar el resultado (por defecto, junto
+   a tu copia).
+4. Aprieta **Armar**. La ventana marca cada paso y la barra avanza. La primera vez tarda entre **20 y 90 minutos**
+   según el PC (unos 25 en uno de 12 núcleos y 32 GB): verifica tu copia, traduce el código del juego y sus 2380
+   shaders, compila para la PS5, arma el `eboot.bin` y la carpeta del título.
+5. Al terminar se abre la carpeta con **`SFRC00002`**, lista para copiar.
 
-Si algo falla, el mensaje dice qué pasó y dónde está el detalle (`trabajo\logs`). Corrígelo y vuelve a abrir el `.exe`:
-los pasos ya hechos se saltan. Cuando tengas tu `SFRC00002` puedes borrar la carpeta `trabajo` (unos 7 GB).
+Si algo falla, la ventana dice qué pasó y muestra el registro (también en `trabajo\logs`). Corrígelo y vuelve a
+apretar **Armar**: los pasos ya hechos se saltan. Cuando tengas tu `SFRC00002` puedes borrar la carpeta `trabajo`
+(unos 7 GB).
 
 Sin ventana, desde una terminal:
 
 ```powershell
-.\Galaxydog-PS5-Builder.exe --copia "C:\ruta\Star Fox [0400E88025B1A000].nup" --oficial "C:\ruta\SpaceAnimalsRecomp-1.2.0"
+.\Galaxydog-PS5-Builder.exe --cli --copia "C:\ruta\Star Fox [0400E88025B1A000].nup"
 ```
 
-## Paso 3 — a la PS5
+## Paso 2 — a la PS5
 
 1. Copia la carpeta **`SFRC00002`** completa a donde ShadowMount detecte tus juegos.
 2. Copia tu copia del juego (`.nup`) a **`/data/starfox/`** (cualquier nombre que termine en `.nup`).

@@ -138,9 +138,18 @@ Lo que queda: el juego y la traducción de sus comandos gráficos van **en serie
    (`construir.sh --solo-kit`, `hacer_kit.py`): runtime ya compilado para PS5, RADV, SDK, receta de enlace con rutas
    `{kit}`, clang/ld.lld de **LLVM 18.1.3 oficial para Windows** (mismo código máquina que el clang de Ubuntu: medido),
    `ps5-native-tool.exe` y `bc7enc.exe` compilados con mingw (firma y DDS idénticos byte a byte a los de Linux). Con
-   CPython 3.13 portátil y un `.exe` de inicio, en un `.zip`. El usuario elige su `.nup`; el builder busca solo la
-   carpeta del lanzador oficial (de ahí salen los 2.380 shaders: 72 los crea el juego al abrirse, por eso hay que
-   abrirlo una vez en PC). El C++ que traduce en Windows es idéntico, archivo por archivo, al de Linux.
+   CPython 3.13 portátil y un `.exe` de inicio, en un `.zip`. El C++ que traduce en Windows es idéntico, archivo por
+   archivo, al de Linux. El LLVM oficial de Windows reparte registros distinto que el clang de Ubuntu en 9 de los 908
+   objetos (funciones gigantes; las 2 con `optnone`, iguales): el eboot difiere en +256 bytes.
+3. **Sin el SpaceAnimalsRecomp de PC.** La primera versión del `.exe` tomaba los 2.380 shaders de la carpeta del
+   lanzador oficial: 2.308 salen de los paquetes de la romfs, pero 72 los crea el juego al abrirse y el lanzador los
+   capturaba abriendo el juego en el PC. Búsqueda: no están tal cual ni comprimidos (zlib/zstd) en los módulos (los
+   "hallazgos" iniciales eran coincidencias en relleno de NOPs); sí en **una entrada de `romfs/data.zip`** del contenido
+   "patch" (18,7 MB, cabecera `VIPR`): 165 programas, 131 distintos = exactamente los 131 que el juego crea al iniciar
+   (72 traducibles + 59 del DLSS). Cada uno: sección de control NVN (`0x98761234`), `ctl[0x30]` = inicio del código
+   desde la sección (0xE0 o 0xF8), `ctl[0x38]` = su tamaño. `romfs_shaders.py` los extrae; traducidos dan **2.380
+   `.spv` y `.meta` idénticos byte a byte** a los del oficial (y a los de la carpeta probada en la consola), en ~80 s.
+   El builder solo necesita el `.nup`. Ventana como la de Longshot Plus (tkinter, `ventana.py`).
 
 ## Arte del título y derechos
 
